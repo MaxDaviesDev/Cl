@@ -11,7 +11,7 @@
   // ── Persistence ───────────────────────────────────────────
   const SAVE_KEY = 'orbithop.save.v1';
   const save = Object.assign(
-    { best: 0, coins: 0, skin: 'comet', owned: ['comet'], lastDaily: null, streak: 0, bestZone: 0, games: 0, sound: true },
+    { quality: 0, best: 0, coins: 0, skin: 'comet', owned: ['comet'], lastDaily: null, streak: 0, bestZone: 0, games: 0, sound: true },
     (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } })()
   );
   const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
@@ -59,15 +59,127 @@
 
   // ── Canvas ────────────────────────────────────────────────
   const canvas = $('game');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   let W = 0, H = 0, DPR = 1;
+
+  // Quality levels. The game starts sharp and steps down automatically
+  // only if the device can't keep up (remembered between sessions).
+  //   dpr: max canvas pixel ratio, bg: backdrop buffer pixels per CSS pixel
+  const QUALITY = [
+    { dpr: 3,   bg: 1.5 },
+    { dpr: 3,   bg: 1 },
+    { dpr: 2,   bg: 0.75 },
+    { dpr: 1.5, bg: 0.6 },
+  ];
+  let quality = clamp(save.quality | 0, 0, QUALITY.length - 1);
+
   function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 3);
+    const q = QUALITY[quality];
+    DPR = Math.min(window.devicePixelRatio || 1, q.dpr);
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
     canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    Backdrop.resize(W, H, DPR);
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'low';
+    Backdrop.resize(W, H, DPR, q.bg);
+    spriteCache.clear();
+    for (const p of planets) p.sprite = null;
+  }
+
+  // ── Sprites (pre-rendered once, so frames stay cheap and sharp) ──
+  const spriteCache = new Map();
+  function makeSprite(size, draw) {
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.ceil(size * DPR);
+    const g = c.getContext('2d');
+    g.scale(c.width / size, c.height / size);
+    draw(g, size / 2);
+    return c;
+  }
+  function cached(key, size, draw) {
+    let c = spriteCache.get(key);
+    if (!c) { c = makeSprite(size, draw); spriteCache.set(key, c); }
+    return c;
+  }
+  const glowSprite = () => cached('glow', 64, (g, c) => {
+    const gr = g.createRadialGradient(c, c, 0, c, c, c);
+    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.35, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, c * 2, c * 2);
+  });
+
+  function planetSprite(p) {
+    if (p.sprite) return p.sprite;
+    const size = p.r * 5.4;
+    p.sprite = makeSprite(size, (g, c) => {
+      const r = p.r, h = p.hue;
+      const rnd = (() => { let s = p.idx * 9301 + 49297; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+      // soft halo
+      const halo = g.createRadialGradient(c, c, r * 0.8, c, c, c);
+      halo.addColorStop(0, `hsla(${h},95%,62%,.55)`); halo.addColorStop(0.45, `hsla(${h},95%,58%,.14)`); halo.addColorStop(1, `hsla(${h},95%,55%,0)`);
+      g.fillStyle = halo; g.fillRect(0, 0, size, size);
+      const ring = (front) => {
+        g.save();
+        g.translate(c, c); g.rotate(p.ringTilt); g.scale(1, 0.32);
+        g.beginPath(); g.arc(0, 0, r * 1.9, front ? 0 : Math.PI, front ? Math.PI : TAU);
+        g.strokeStyle = `hsla(${h + 40},70%,78%,.75)`; g.lineWidth = r * 0.32; g.stroke();
+        g.beginPath(); g.arc(0, 0, r * 1.55, front ? 0 : Math.PI, front ? Math.PI : TAU);
+        g.strokeStyle = `hsla(${h + 20},60%,60%,.55)`; g.lineWidth = r * 0.16; g.stroke();
+        g.restore();
+      };
+      if (p.ringTilt !== undefined) ring(false);
+      // body
+      const body = g.createRadialGradient(c - r * 0.4, c - r * 0.4, r * 0.05, c, c, r);
+      body.addColorStop(0, `hsl(${h},95%,82%)`); body.addColorStop(0.55, `hsl(${(h + 15) % 360},80%,58%)`); body.addColorStop(1, `hsl(${(h + 35) % 360},70%,32%)`);
+      g.fillStyle = body; g.beginPath(); g.arc(c, c, r, 0, TAU); g.fill();
+      // surface detail: bands or craters
+      g.save(); g.beginPath(); g.arc(c, c, r, 0, TAU); g.clip();
+      if (rnd() < 0.5) {
+        for (let i = 0; i < 4; i++) {
+          g.fillStyle = `hsla(${h + (rnd() - 0.5) * 50},70%,${rnd() < 0.5 ? 30 : 85}%,.18)`;
+          g.beginPath(); g.ellipse(c, c - r + (i + 0.5 + rnd() * 0.5) * r * 0.5, r * 1.2, r * (0.07 + rnd() * 0.09), (rnd() - 0.5) * 0.3, 0, TAU); g.fill();
+        }
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const a = rnd() * TAU, d = rnd() * r * 0.7, cr = r * (0.08 + rnd() * 0.14);
+          g.fillStyle = `hsla(${h + 20},60%,25%,.25)`;
+          g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, cr, 0, TAU); g.fill();
+          g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1; g.stroke();
+        }
+      }
+      // night-side shading
+      const shade = g.createRadialGradient(c - r * 0.5, c - r * 0.5, r * 0.6, c - r * 0.2, c - r * 0.2, r * 1.6);
+      shade.addColorStop(0, 'rgba(0,0,20,0)'); shade.addColorStop(1, 'rgba(0,0,20,.55)');
+      g.fillStyle = shade; g.fillRect(c - r, c - r, r * 2, r * 2);
+      g.restore();
+      // crisp rim light
+      g.strokeStyle = `hsla(${h},100%,88%,.55)`; g.lineWidth = 1.2;
+      g.beginPath(); g.arc(c, c, r - 0.6, Math.PI * 0.95, Math.PI * 1.75); g.stroke();
+      if (p.ringTilt !== undefined) ring(true);
+    });
+    return p.sprite;
+  }
+
+  const coinSprite = () => cached('coin', 34, (g, c) => {
+    const halo = g.createRadialGradient(c, c, 6, c, c, c);
+    halo.addColorStop(0, 'rgba(255,211,77,.5)'); halo.addColorStop(1, 'rgba(255,211,77,0)');
+    g.fillStyle = halo; g.fillRect(0, 0, c * 2, c * 2);
+    const body = g.createRadialGradient(c - 3, c - 3, 1, c, c, 9);
+    body.addColorStop(0, '#fff6b8'); body.addColorStop(0.5, '#ffd34d'); body.addColorStop(1, '#c98500');
+    g.fillStyle = body; g.beginPath(); g.arc(c, c, 9, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(150,90,0,.65)'; g.lineWidth = 1.2; g.beginPath(); g.arc(c, c, 6, 0, TAU); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(c - 3, c - 3.5, 1.8, 0, TAU); g.fill();
+  });
+
+  function playerSprite(color, outline) {
+    return cached('p:' + color + ':' + (outline || ''), 56, (g, c) => {
+      const halo = g.createRadialGradient(c, c, 4, c, c, c);
+      halo.addColorStop(0, outline || color); halo.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalAlpha = 0.55; g.fillStyle = halo; g.fillRect(0, 0, c * 2, c * 2); g.globalAlpha = 1;
+      g.fillStyle = color; g.beginPath(); g.arc(c, c, 9, 0, TAU); g.fill();
+      if (outline) { g.strokeStyle = outline; g.lineWidth = 2; g.stroke(); }
+      g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(c - 3, c - 3, 2.6, 0, TAU); g.fill();
+    });
   }
 
   // ── Game state ────────────────────────────────────────────
@@ -99,7 +211,8 @@
       }
     }
     const spd = rand(0.92, 1.08) * (Math.random() < 0.5 ? -1 : 1);   // per-planet variation × global spin speed
-    return { x, baseX: x, y, r, orbitR, spd, moving, hue: Math.floor(rand(0, 360)), idx, pulse: 0 };
+    const ringTilt = Math.random() < 0.25 ? rand(-0.5, 0.5) : undefined;
+    return { x, baseX: x, y, r, orbitR, spd, moving, hue: Math.floor(rand(0, 360)), idx, pulse: 0, ringTilt, sprite: null };
   }
 
   function addPlanet() {
@@ -163,14 +276,18 @@
       if (player.mode === 'orbit') {
         const p = player.planet;
         player.angle += spinSpeed() * Math.abs(p.spd) * player.dir * dt;
-        player.r = lerp(player.r, p.orbitR, Math.min(1, dt * 10));
+        player.r = lerp(player.r, p.orbitR, 1 - Math.exp(-10 * dt));
         player.x = p.x + Math.cos(player.angle) * player.r;
         player.y = p.y + Math.sin(player.angle) * player.r;
       } else {
         flyTime += dt;
-        player.x += player.vx * dt;
-        player.y += player.vy * dt;
-        checkCapture();
+        // Sub-step so fast flights never tunnel past an orbit on a slow frame
+        const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+        for (let i = 0; i < steps && player.mode === 'fly'; i++) {
+          player.x += player.vx * dt / steps;
+          player.y += player.vy * dt / steps;
+          checkCapture();
+        }
         if (player.mode === 'fly' &&
             (player.x < -30 || player.x > W + 30 || player.y > camY + H + 40 || player.y < camY - 80 || flyTime > 2.6)) {
           die();
@@ -190,12 +307,13 @@
         }
       }
 
-      trail.push({ x: player.x, y: player.y });
-      if (trail.length > 22) trail.shift();
+      // Time-based trail: same length at 30, 60 or 120 fps
+      trail.push({ x: player.x, y: player.y, t: time });
+      while (trail.length > 2 && time - trail[0].t > 0.32) trail.shift();
 
       // Camera follows the current planet
       const target = (player.mode === 'orbit' ? player.planet.y : player.y) - H * 0.68;
-      if (player.mode === 'orbit' || target < camY) camY = lerp(camY, target, Math.min(1, dt * 3));
+      if (player.mode === 'orbit' || target < camY) camY = lerp(camY, target, 1 - Math.exp(-3 * dt));
 
       // Entering a new zone?
       const z = Backdrop.zoneIndex(altitude());
@@ -213,7 +331,8 @@
     // Effects
     for (let i = particles.length - 1; i >= 0; i--) {
       const q = particles[i];
-      q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= 0.96; q.vy *= 0.96;
+      const damp = Math.pow(0.96, dt * 60);
+      q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vx *= damp; q.vy *= damp;
       if (q.t > q.life) particles.splice(i, 1);
     }
     for (let i = floaters.length - 1; i >= 0; i--) {
@@ -320,15 +439,17 @@
       ctx.lineWidth = isNext ? 2 : 1.5;
       ctx.stroke();
       ctx.setLineDash([]);
-      // body
-      ctx.shadowColor = `hsl(${p.hue},90%,60%)`;
-      ctx.shadowBlur = 24 + p.pulse * 30;
-      const bg = ctx.createRadialGradient(p.x - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.1, p.x, p.y, p.r);
-      bg.addColorStop(0, `hsl(${p.hue},90%,78%)`);
-      bg.addColorStop(1, `hsl(${(p.hue + 30) % 360},70%,38%)`);
-      ctx.fillStyle = bg;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + p.pulse * 0.15), 0, TAU); ctx.fill();
-      ctx.shadowBlur = 0;
+      // body (cached sprite) + landing flash
+      if (p.pulse > 0) {
+        const gs = p.r * (3 + p.pulse * 3);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = p.pulse * 0.6;
+        ctx.drawImage(glowSprite(), p.x - gs / 2, p.y - gs / 2, gs, gs);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      const ps = p.r * 5.4 * (1 + p.pulse * 0.15);
+      ctx.drawImage(planetSprite(p), p.x - ps / 2, p.y - ps / 2, ps, ps);
       if (p.moving) {
         ctx.strokeStyle = `hsla(${p.hue},80%,70%,.15)`;
         ctx.beginPath(); ctx.moveTo(p.baseX - p.moving.amp, p.y); ctx.lineTo(p.baseX + p.moving.amp, p.y); ctx.stroke();
@@ -337,11 +458,9 @@
 
     // Coins
     for (const c of coins) {
-      const sc = Math.abs(Math.cos(time * 4 + c.spin));
-      ctx.shadowColor = '#ffd34d'; ctx.shadowBlur = 14;
-      ctx.fillStyle = '#ffd34d';
-      ctx.beginPath(); ctx.ellipse(c.x, c.y + Math.sin(time * 3 + c.spin) * 4, 9 * Math.max(sc, 0.15), 9, 0, 0, TAU); ctx.fill();
-      ctx.shadowBlur = 0;
+      const sc = Math.max(Math.abs(Math.cos(time * 4 + c.spin)), 0.15);
+      const cy = c.y + Math.sin(time * 3 + c.spin) * 4;
+      ctx.drawImage(coinSprite(), c.x - 17 * sc, cy - 17, 34 * sc, 34);
     }
 
     // Aim guide while orbiting (first few planets help new players)
@@ -367,13 +486,9 @@
       }
       ctx.globalAlpha = 1;
       const sk = skinOf(save.skin);
-      ctx.shadowColor = sk.outline || col; ctx.shadowBlur = 22;
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(player.x, player.y, 9, 0, TAU); ctx.fill();
-      if (sk.outline) { ctx.strokeStyle = sk.outline; ctx.lineWidth = 2; ctx.stroke(); }
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(255,255,255,.85)';
-      ctx.beginPath(); ctx.arc(player.x - 3, player.y - 3, 2.5, 0, TAU); ctx.fill();
+      // rainbow skin: quantise the hue so it reuses a small set of sprites
+      const sprCol = sk.color === 'rainbow' ? `hsl(${Math.round(((time * 180) % 360) / 15) * 15},100%,65%)` : col;
+      ctx.drawImage(playerSprite(sprCol, sk.outline), player.x - 28, player.y - 28, 56, 56);
     }
 
     // Particles
@@ -390,6 +505,9 @@
       ctx.globalAlpha = 1 - f.t;
       ctx.fillStyle = f.color;
       ctx.font = `900 ${f.big ? 22 + (1 - f.t) * 6 : 16}px system-ui, sans-serif`;
+      ctx.lineWidth = 4; ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(10,8,30,.55)';
+      ctx.strokeText(f.text, f.x, f.y);
       ctx.fillText(f.text, f.x, f.y);
     }
     ctx.globalAlpha = 1;
@@ -398,10 +516,25 @@
 
   // ── Loop ──────────────────────────────────────────────────
   let last = performance.now(), paused = false;
+  let perfFrames = 0, perfSlow = 0;
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const raw = (now - last) / 1000;
+    const dt = Math.min(0.05, raw);
     last = now;
-    if (!paused) { update(dt); render(); }
+    if (!paused) {
+      update(dt); render();
+      // Auto quality: if over a third of frames miss ~45fps for a second, step down.
+      if (raw < 0.25 && !document.hidden) {
+        perfFrames++;
+        if (raw > 1 / 45) perfSlow++;
+        if (perfFrames >= 60) {
+          if (perfSlow / perfFrames > 0.33 && quality < QUALITY.length - 1) {
+            quality++; save.quality = quality; persist(); resize();
+          }
+          perfFrames = perfSlow = 0;
+        }
+      }
+    }
     requestAnimationFrame(frame);
   }
 

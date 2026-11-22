@@ -8,6 +8,10 @@
   const BLEND_START = 0.7;                  // start fading into the next zone at 70%
 
   let W = 0, H = 0, DPR = 1;
+  // The soft, glowy backdrop renders into a lower-resolution buffer (BS =
+  // buffer pixels per CSS pixel) and is scaled up; stars stay full-res.
+  let BS = 1, SPR = 1, bgCanvas = null, bgCtx = null;
+  const occ = [];                           // opaque discs that hide stars (sun, Earth, moon, black hole)
   let stars = [], clouds = [], blobs = [], flares = [], warp = [], swirl = [];
   let citySprite = null, cloudSprite = null, galaxySprite = null;
   let shooting = null, lastT = 0, dt = 0;
@@ -24,8 +28,8 @@
   }
   function offscreen(w, h) {
     const c = document.createElement('canvas');
-    c.width = Math.ceil(w * DPR); c.height = Math.ceil(h * DPR);
-    const g = c.getContext('2d'); g.scale(DPR, DPR);
+    c.width = Math.ceil(w * SPR); c.height = Math.ceil(h * SPR);
+    const g = c.getContext('2d'); g.scale(SPR, SPR);
     return [c, g];
   }
 
@@ -57,10 +61,11 @@
   }
 
   function buildCloud() {
-    const [c, g] = offscreen(260, 110);
+    // 320x160 with every puff kept inside the bounds, so no hard edges
+    const [c, g] = offscreen(320, 160);
     const r = seeded(3);
     for (let i = 0; i < 9; i++) {
-      const x = 40 + r() * 180, y = 45 + r() * 35, rad = 25 + r() * 35;
+      const rad = 25 + r() * 30, x = 60 + rad * 0.2 + r() * (200 - rad * 0.4), y = 70 + r() * 20;
       const gr = g.createRadialGradient(x, y, 0, x, y, rad);
       gr.addColorStop(0, 'rgba(255,200,225,.55)');
       gr.addColorStop(1, 'rgba(255,170,210,0)');
@@ -93,8 +98,13 @@
     galaxySprite = c;
   }
 
-  function resize(w, h, dpr) {
+  function resize(w, h, dpr, bufferScale) {
     W = w; H = h; DPR = dpr || 1;
+    BS = Math.min(DPR, bufferScale || 1);
+    SPR = Math.min(DPR, Math.max(1, BS * 1.25));
+    bgCanvas = bgCanvas || document.createElement('canvas');
+    bgCanvas.width = Math.ceil(W * BS); bgCanvas.height = Math.ceil(H * BS);
+    bgCtx = bgCanvas.getContext('2d', { alpha: false });
     const r = seeded(99);
     stars = [];
     const n = Math.round((W * H) / 3200);
@@ -135,13 +145,14 @@
     sg.addColorStop(0, '#fff3a0'); sg.addColorStop(0.5, '#ffb057'); sg.addColorStop(1, '#ff3d8b');
     ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
     ctx.restore();
+    occ.push({ x: cx, y: cy, r, w });
 
     // Drifting clouds
     for (const c of clouds) {
       const cyy = mod(c.y + local * 0.5, H * 1.5) - H * 0.25;
       const cxx = mod(c.x + t * c.sp, W + 300) - 150;
       ctx.globalAlpha = w * 0.8;
-      ctx.drawImage(cloudSprite, cxx - 130 * c.sc, cyy - 55 * c.sc, 260 * c.sc, 110 * c.sc);
+      ctx.drawImage(cloudSprite, cxx - 160 * c.sc, cyy - 80 * c.sc, 320 * c.sc, 160 * c.sc);
     }
 
     // City skyline sinking away below you
@@ -171,12 +182,17 @@
       gr.addColorStop(0.55, `hsla(${rb.hue + 20},100%,60%,.22)`);
       gr.addColorStop(0.85, `hsla(${rb.hue},100%,65%,.55)`);
       gr.addColorStop(1, `hsla(${rb.hue},100%,75%,.7)`);
-      ctx.strokeStyle = gr;
-      ctx.lineWidth = 3.2;
-      for (let x = -6; x <= W + 6; x += 3) {
-        const y = yAt(x);
-        ctx.globalAlpha = w * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(x * 0.09 + t * 2.4 + k * 5 + Math.sin(x * 0.013 + t) * 3), 2));
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - hAt(x)); ctx.stroke();
+      // each ray is a quad whose top and bottom follow the curves, so edges stay smooth
+      ctx.fillStyle = gr;
+      const STEP = 6;
+      let x0 = -STEP, y0 = yAt(x0), h0 = hAt(x0);
+      for (let x1 = 0; x1 <= W + STEP; x1 += STEP) {
+        const y1 = yAt(x1), h1 = hAt(x1);
+        ctx.globalAlpha = w * (0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(x1 * 0.09 + t * 2.4 + k * 5 + Math.sin(x1 * 0.013 + t) * 3), 2));
+        ctx.beginPath();
+        ctx.moveTo(x0, y0); ctx.lineTo(x1 + 0.5, y1); ctx.lineTo(x1 + 0.5, y1 - h1); ctx.lineTo(x0, y0 - h0);
+        ctx.fill();
+        x0 = x1; y0 = y1; h0 = h1;
       }
       ctx.globalAlpha = w;
       ctx.strokeStyle = `hsla(${rb.hue},100%,80%,.35)`;
@@ -195,6 +211,7 @@
     const mg = ctx.createRadialGradient(mx - 8, my - 8, 2, mx, my, mr);
     mg.addColorStop(0, '#f2f2f7'); mg.addColorStop(1, '#7c7c92');
     ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill();
+    occ.push({ x: mx, y: my, r: mr, w });
     ctx.fillStyle = 'rgba(70,70,90,.45)';
     [[-8, -4, 6], [7, 6, 4], [4, -11, 3], [-3, 11, 3.5]].forEach(([dx, dy, rr]) => { ctx.beginPath(); ctx.arc(mx + dx, my + dy, rr, 0, TAU); ctx.fill(); });
 
@@ -229,12 +246,12 @@
         ctx.beginPath(); ctx.ellipse(lx, ly, 40 + r() * 60, 6 + r() * 8, 0, 0, TAU); ctx.fill();
       }
       ctx.restore();
-      // atmosphere glow
-      ctx.save();
-      ctx.shadowColor = '#5fd0ff'; ctx.shadowBlur = 40;
-      ctx.strokeStyle = 'rgba(110,200,255,.55)'; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.arc(cx, cy, R + 2, 0, TAU); ctx.stroke();
-      ctx.restore();
+      occ.push({ x: cx, y: cy, r: R, w });
+      // atmosphere glow (layered strokes instead of an expensive shadow blur)
+      ctx.strokeStyle = 'rgba(95,208,255,.14)'; ctx.lineWidth = 22;
+      ctx.beginPath(); ctx.arc(cx, cy, R + 6, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(130,215,255,.6)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, R + 1, 0, TAU); ctx.stroke();
       const ag = ctx.createRadialGradient(cx, cy, R, cx, cy, R + 70);
       ag.addColorStop(0, 'rgba(90,190,255,.35)'); ag.addColorStop(1, 'rgba(90,190,255,0)');
       ctx.globalAlpha = w; ctx.fillStyle = ag;
@@ -332,11 +349,11 @@
     ctx.globalAlpha = w;
     ctx.fillStyle = '#000';
     ctx.beginPath(); ctx.arc(cx, cy, rh, 0, TAU); ctx.fill();
-    ctx.save();
-    ctx.shadowColor = '#ffb060'; ctx.shadowBlur = 18;
+    occ.push({ x: cx, y: cy, r: rh * 1.05, w });
+    ctx.strokeStyle = `rgba(255,176,96,${0.3 * w})`; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(cx, cy, rh + 3, 0, TAU); ctx.stroke();
     ctx.strokeStyle = `rgba(255,225,180,${0.9 * w})`; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, cy, rh + 1.5, 0, TAU); ctx.stroke();
-    ctx.restore();
     disk(0, Math.PI);                         // near side
   }
 
@@ -393,6 +410,10 @@
   function draw(ctx, alt, t) {
     dt = Math.min(0.05, Math.max(0, t - lastT)); lastT = t;
     const ws = weights(alt);
+    const b = bgCtx;
+    b.setTransform(BS, 0, 0, BS, 0, 0);
+    b.globalAlpha = 1; b.globalCompositeOperation = 'source-over';
+    occ.length = 0;
 
     // Sky gradient (blended between zones)
     const cols = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -403,15 +424,30 @@
       for (let k = 0; k < 3; k++) for (let j = 0; j < 3; j++) cols[k][j] += s[k][j] * z.w;
       starA += zone.stars * z.w;
     }
-    const g = ctx.createLinearGradient(0, 0, 0, H);
+    const g = b.createLinearGradient(0, 0, 0, H);
     cols.forEach((c, k) => g.addColorStop(k / 2, `rgb(${c.map(Math.round).join(',')})`));
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    b.fillStyle = g;
+    b.fillRect(0, 0, W, H);
 
-    // Stars
+    // Zone set pieces (soft, low-res buffer)
+    for (const z of ws) {
+      b.save();
+      ZONES[z.i].draw(b, z.local, t, z.w);
+      b.restore();
+    }
+
+    // Upscale the buffer onto the screen
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
+
+    // Crisp full-resolution stars, hidden behind suns/planets/black holes
+    const hidden = occ.filter((o) => o.w > 0.4);
     for (const s of stars) {
       const y = mod(s.y + alt * s.z, H);
+      let behind = false;
+      for (const o of hidden) { const dx = s.x - o.x, dy = y - o.y; if (dx * dx + dy * dy < o.r * o.r) { behind = true; break; } }
+      if (behind) continue;
       ctx.globalAlpha = starA * (0.35 + 0.65 * Math.abs(Math.sin(t * 1.5 + s.tw)));
       ctx.fillStyle = s.hue ? `hsl(${s.hue},80%,80%)` : '#fff';
       ctx.fillRect(s.x, y, s.s, s.s);
@@ -431,15 +467,7 @@
       ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 0.12, s.y - s.vy * 0.12); ctx.stroke();
       if (s.life > 2.5) shooting = null;
     }
-
-    // Zone set pieces
-    for (const z of ws) {
-      ctx.save();
-      ZONES[z.i].draw(ctx, z.local, t, z.w);
-      ctx.restore();
-    }
     ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
   }
 
   window.Backdrop = { ZONES, ZONE_H, resize, draw, zoneIndex };
