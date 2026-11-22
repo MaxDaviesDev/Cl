@@ -2,7 +2,7 @@
 
 A one-tap arcade game for phones, with Google ads built in.
 
-You orbit a planet. **Tap** to fly off in a straight line and land on the next planet's orbit. If you fly into empty space, the run is over.
+You orbit a planet. **Press and let go** to fly off in a straight line and land on the next planet's orbit. If you fly into empty space, the run is over.
 
 ## What keeps players coming back
 

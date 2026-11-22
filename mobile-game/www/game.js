@@ -72,7 +72,6 @@
 
   // ── Game state ────────────────────────────────────────────
   const FLY_SPEED = 560;
-  const CAPTURE_SCALE = 1.5;     // pickup range as a multiple of the orbit radius
   // Spin speed ramps up with every planet you land on, then caps.
   const SPIN_BASE = 2.0;         // radians/second on the first planet
   const SPIN_MAX = 4.2;          // top speed
@@ -142,8 +141,16 @@
     sfx.launch();
     burst(player.x, player.y, skinColor(), 6, 120);
   }
-  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(); });
-  window.addEventListener('keydown', (e) => { if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); tap(); } });
+  // Launch on RELEASE: press and hold, then let go to fly.
+  let holding = false;
+  const press = () => { if (state === 'play') holding = true; };
+  const release = () => { if (holding) { holding = false; tap(); } };
+  canvas.addEventListener('pointerdown', (e) => { e.preventDefault(); press(); });
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', () => { holding = false; });
+  const isLaunchKey = (e) => e.code === 'Space' || e.code === 'ArrowUp';
+  window.addEventListener('keydown', (e) => { if (isLaunchKey(e)) { e.preventDefault(); if (!e.repeat) press(); } });
+  window.addEventListener('keyup', (e) => { if (isLaunchKey(e)) { e.preventDefault(); release(); } });
 
   // ── Update ────────────────────────────────────────────────
   function planetX(p) { return p.moving ? p.baseX + Math.sin(time * p.moving.freq * TAU / 2 + p.moving.phase) * p.moving.amp : p.baseX; }
@@ -156,7 +163,7 @@
       if (player.mode === 'orbit') {
         const p = player.planet;
         player.angle += spinSpeed() * Math.abs(p.spd) * player.dir * dt;
-        player.r = lerp(player.r, p.orbitR, Math.min(1, dt * 6));
+        player.r = lerp(player.r, p.orbitR, Math.min(1, dt * 10));
         player.x = p.x + Math.cos(player.angle) * player.r;
         player.y = p.y + Math.sin(player.angle) * player.r;
       } else {
@@ -222,7 +229,7 @@
       if (p === cur || p.idx < cur.idx || p.idx > cur.idx + 3) continue;
       const rx = player.x - p.x, ry = player.y - p.y;
       const dist = Math.hypot(rx, ry);
-      if (dist > p.orbitR * CAPTURE_SCALE) continue;
+      if (dist > p.orbitR) continue;
 
       // Captured!
       const cross = rx * player.vy - ry * player.vx;
@@ -304,9 +311,6 @@
     const cur = player && player.planet;
     for (const p of planets) {
       const isNext = cur && p.idx === cur.idx + 1;
-      // pickup zone
-      ctx.fillStyle = `hsla(${p.hue},90%,65%,${isNext ? 0.07 : 0.03})`;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.orbitR * CAPTURE_SCALE, 0, TAU); ctx.fill();
       // orbit ring
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.orbitR + p.pulse * 10, 0, TAU);
