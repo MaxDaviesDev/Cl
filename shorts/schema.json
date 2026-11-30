@@ -1,0 +1,17 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["id", "hook", "lines", "loop_line", "on_screen_text", "broll_keywords", "title", "hashtags"],
+    "properties": {
+      "id": { "type": "string", "description": "kebab-case slug" },
+      "hook": { "type": "string", "description": "First spoken line, <=12 words, payoff or bold claim, no 'Did you know'" },
+      "lines": { "type": "array", "items": { "type": "string" }, "description": "4-8 short spoken lines, no filler, ~25-45s total" },
+      "loop_line": { "type": "string", "description": "Final line that flows back into the hook for a seamless replay" },
+      "on_screen_text": { "type": "string", "description": "<=6 word overlay shown during the hook" },
+      "broll_keywords": { "type": "array", "items": { "type": "string" }, "description": "1 stock-footage search term per line" },
+      "title": { "type": "string", "description": "<=60 chars, includes the main keyword" },
+      "hashtags": { "type": "array", "items": { "type": "string" }, "maxItems": 5 }
+    }
+  }
+}
