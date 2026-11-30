@@ -5,3 +5,4 @@ out/
 video/node_modules/
 video/public/*/
 numbers.json
+render.log

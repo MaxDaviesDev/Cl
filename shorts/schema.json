@@ -31,7 +31,7 @@
         "items": {
           "type": "string"
         },
-        "description": "4-8 short spoken lines, ~25-45s total. Concrete steps the viewer can copy (exact prompt text, menu names). No filler, no intro, no 'In this video'. Only describe features you are confident exist today; if unsure, pick a different tip."
+        "description": "10-14 spoken lines. TOTAL script (kicker+hook+lines+loop_line) must be 165-190 words so the voiceover runs 60-70 seconds. Structure: why it matters (1-2 lines), concrete copyable steps (exact prompt text, menu names), a pro tip or common mistake, a quick before/after result. No filler, no intro, no 'In this video'. Only describe features you are confident exist today; if unsure, pick a different tip."
       },
       "loop_line": {
         "type": "string",
@@ -46,7 +46,7 @@
         "items": {
           "type": "string"
         },
-        "description": "1 stock-footage search term per line"
+        "description": "1 short visual keyword per line"
       },
       "title": {
         "type": "string",

@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent
 VIDEO = ROOT / "video"
 GAP = 0.12  # seconds of silence between lines
 FADE = 0.015  # short fades so joins between lines never click
+MIN_SECONDS = 60.5  # every video must be >= 1:00
 NUMBERS = ROOT / "numbers.json"  # id -> "AI TIP #N", stable across re-renders
 BROWSER = os.environ.get(
     "REMOTION_BROWSER",
@@ -75,6 +76,18 @@ def tip_number(sid):
 
 
 def build(script, tts, whisper, voice, speed):
+    """Synthesize; if the voiceover is under MIN_SECONDS, re-synthesize slightly slower (down to 0.85x)."""
+    props, t = _build(script, tts, whisper, voice, speed)
+    if t < MIN_SECONDS:
+        slower = max(0.85, speed * t / MIN_SECONDS)
+        print(f"  {t:.1f}s is under {MIN_SECONDS}s, retrying at speed {slower:.2f}")
+        props, t = _build(script, tts, whisper, voice, slower)
+    if t < MIN_SECONDS:
+        sys.exit(f"[{script['id']}] only {t:.1f}s even at 0.85x: script too short, regenerate it with more lines")
+    return props, t
+
+
+def _build(script, tts, whisper, voice, speed):
     sid = script["id"]
     pub = VIDEO / "public" / sid
     pub.mkdir(parents=True, exist_ok=True)
