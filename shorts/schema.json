@@ -9,9 +9,9 @@
       "lines",
       "loop_line",
       "on_screen_text",
-      "broll_keywords",
       "title",
-      "hashtags"
+      "hashtags",
+      "hook_pose"
     ],
     "properties": {
       "id": {
@@ -28,10 +28,71 @@
       },
       "lines": {
         "type": "array",
+        "description": "10-14 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) must be 165-190 so the voiceover runs 60-70s. Tell it as a mini story about Sam, an everyday person: 1-2 lines on Sam's frustrating problem, Sam discovers the tip, then concrete copyable steps (exact prompt text, menu names) addressed to the viewer ('you'), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
         "items": {
-          "type": "string"
-        },
-        "description": "10-14 spoken lines. TOTAL script (kicker+hook+lines+loop_line) must be 165-190 words so the voiceover runs 60-70 seconds. Structure: why it matters (1-2 lines), concrete copyable steps (exact prompt text, menu names), a pro tip or common mistake, a quick before/after result. No filler, no intro, no 'In this video'. Only describe features you are confident exist today; if unsure, pick a different tip."
+          "type": "object",
+          "required": [
+            "text",
+            "pose"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": "one spoken sentence"
+            },
+            "pose": {
+              "enum": [
+                "idle",
+                "stressed",
+                "thinking",
+                "typing",
+                "pointing",
+                "celebrate",
+                "shrug",
+                "tired"
+              ],
+              "description": "Sam's pose; match the emotion (problem=stressed/tired, discovery=thinking, doing steps=typing/pointing, result=celebrate)"
+            },
+            "prop": {
+              "enum": [
+                "none",
+                "laptop",
+                "email-pile",
+                "clock",
+                "papers",
+                "lightbulb",
+                "checklist",
+                "chart",
+                "coffee",
+                "phone"
+              ],
+              "description": "optional object shown next to Sam; omit or 'none' if not useful"
+            },
+            "ui": {
+              "type": "object",
+              "description": "Use on step lines only: app window shown on screen with the key thing to copy",
+              "properties": {
+                "app": {
+                  "enum": [
+                    "chat",
+                    "doc",
+                    "sheet",
+                    "email",
+                    "browser"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "description": "<=70 chars: the exact prompt, formula, URL or menu path"
+                }
+              },
+              "required": [
+                "app",
+                "text"
+              ]
+            }
+          }
+        }
       },
       "loop_line": {
         "type": "string",
@@ -40,13 +101,6 @@
       "on_screen_text": {
         "type": "string",
         "description": "<=6 word overlay shown during the hook"
-      },
-      "broll_keywords": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "1 short visual keyword per line"
       },
       "title": {
         "type": "string",
@@ -58,6 +112,34 @@
           "type": "string"
         },
         "maxItems": 5
+      },
+      "hook_pose": {
+        "enum": [
+          "idle",
+          "stressed",
+          "thinking",
+          "typing",
+          "pointing",
+          "celebrate",
+          "shrug",
+          "tired"
+        ],
+        "description": "Sam's pose during the hook, usually stressed or tired"
+      },
+      "hook_prop": {
+        "enum": [
+          "none",
+          "laptop",
+          "email-pile",
+          "clock",
+          "papers",
+          "lightbulb",
+          "checklist",
+          "chart",
+          "coffee",
+          "phone"
+        ],
+        "description": "object during the hook that shows the problem (e.g. email-pile, papers, clock)"
       }
     }
   }

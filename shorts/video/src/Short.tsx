@@ -8,9 +8,15 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { Character, Pose } from "./Character";
+import { Panel, UI } from "./Panel";
+import { PropLayer, PropName } from "./Props";
 
 export type Word = { text: string; start: number; end: number; line: number };
-export type Line = { text: string; start: number; end: number; kind: "hook" | "step" | "loop" };
+export type Line = {
+  text: string; start: number; end: number; kind: "hook" | "step" | "loop";
+  pose?: Pose; prop?: PropName; ui?: UI | null;
+};
 export type ShortProps = {
   audio: string;
   duration: number;
@@ -18,37 +24,23 @@ export type ShortProps = {
   tipNumber?: number;
   lines: Line[];
   words: Word[];
+  amp?: number[]; // voice loudness per frame (30fps), drives the mouth
 };
 
-const C = {
-  bg1: "#0b1020",
-  bg2: "#1a1240",
-  accent: "#7cf3c5",
-  accent2: "#9b8cff",
-  text: "#ffffff",
-  dim: "rgba(255,255,255,0.55)",
-};
+const C = { bg1: "#0b1020", bg2: "#1a1240", accent: "#7cf3c5", accent2: "#9b8cff", text: "#ffffff" };
 const FONT = "'Inter', 'Helvetica Neue', Arial, sans-serif";
 const WORDS_PER_CHUNK = 3;
 
 const Background: React.FC = () => {
   const frame = useCurrentFrame();
-  const shift = (frame * 0.6) % 120;
   return (
-    <AbsoluteFill
-      style={{
-        background: `radial-gradient(circle at 50% ${30 + Math.sin(frame / 60) * 8}%, ${C.bg2}, ${C.bg1} 70%)`,
-      }}
-    >
-      <AbsoluteFill
-        style={{
-          opacity: 0.12,
-          backgroundImage:
-            "linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px)",
-          backgroundSize: "120px 120px",
-          backgroundPosition: `0 ${shift}px`,
-        }}
-      />
+    <AbsoluteFill style={{ background: `radial-gradient(circle at 50% ${35 + Math.sin(frame / 60) * 6}%, ${C.bg2}, ${C.bg1} 70%)` }}>
+      <AbsoluteFill style={{ opacity: 0.1, backgroundImage:
+        "linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px)",
+        backgroundSize: "120px 120px", backgroundPosition: `0 ${(frame * 0.6) % 120}px` }} />
+      {/* soft floor glow under the character */}
+      <div style={{ position: "absolute", left: 140, right: 140, top: 1700, height: 140, borderRadius: "50%",
+        background: "radial-gradient(ellipse, rgba(155,140,255,.35), transparent 70%)" }} />
     </AbsoluteFill>
   );
 };
@@ -56,94 +48,16 @@ const Background: React.FC = () => {
 const ProgressBar: React.FC<{ duration: number }> = ({ duration }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const p = Math.min(1, frame / fps / duration);
-  return (
-    <div style={{ position: "absolute", top: 0, left: 0, height: 12, width: `${p * 100}%`,
-      background: `linear-gradient(90deg, ${C.accent}, ${C.accent2})` }} />
-  );
+  return <div style={{ position: "absolute", top: 0, left: 0, height: 12, width: `${Math.min(1, frame / fps / duration) * 100}%`,
+    background: `linear-gradient(90deg, ${C.accent}, ${C.accent2})` }} />;
 };
 
-// Big headline card during the hook; small "step N" badge during steps.
-const Header: React.FC<{ lines: Line[]; onScreenText: string }> = ({ lines, onScreenText }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const t = frame / fps;
-  const idx = lines.findIndex((l) => t >= l.start && t < l.end + 0.15);
-  const line = lines[Math.max(0, idx)];
-  const local = Math.max(0, frame - line.start * fps);
-  const pop = spring({ frame: local, fps, config: { damping: 12, stiffness: 160 } });
-
-  if (line.kind === "hook") {
-    return (
-      <div style={{ position: "absolute", top: 330, width: "100%", textAlign: "center", padding: "0 70px",
-        transform: `scale(${0.8 + pop * 0.2})`, opacity: pop }}>
-        <div style={{ display: "inline-block", background: C.accent, color: C.bg1, fontFamily: FONT,
-          fontWeight: 900, fontSize: 92, lineHeight: 1.1, padding: "28px 44px", borderRadius: 28,
-          boxShadow: "0 20px 60px rgba(124,243,197,.35)", textTransform: "uppercase" }}>
-          {onScreenText}
-        </div>
-      </div>
-    );
-  }
-  const stepNo = lines.slice(0, idx + 1).filter((l) => l.kind === "step").length;
-  const total = lines.filter((l) => l.kind === "step").length;
-  return (
-    <div style={{ position: "absolute", top: 300, width: "100%", textAlign: "center", opacity: pop }}>
-      <div style={{ display: "inline-block", fontFamily: FONT, fontWeight: 800, fontSize: 48,
-        color: C.accent, border: `4px solid ${C.accent}`, borderRadius: 999, padding: "14px 40px" }}>
-        {line.kind === "loop" ? "↻" : `STEP ${stepNo}/${total}`}
-      </div>
-    </div>
-  );
-};
-
-// Word-by-word captions, shown in chunks of a few words, current word highlighted.
-const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const t = frame / fps;
-
-  // Chunk words within each line so chunks never span two lines.
-  const chunks: Word[][] = [];
-  let cur: Word[] = [];
-  words.forEach((w, i) => {
-    if (cur.length && (cur.length >= WORDS_PER_CHUNK || cur[0].line !== w.line)) { chunks.push(cur); cur = []; }
-    cur.push(w);
-    if (i === words.length - 1) chunks.push(cur);
-  });
-  const chunk = chunks.find((c) => t >= c[0].start && t < c[c.length - 1].end + 0.1);
-  if (!chunk) return null;
-  const local = frame - chunk[0].start * fps;
-  const enter = spring({ frame: local, fps, config: { damping: 14, stiffness: 200 } });
-  // Shrink so the longest word (e.g. a URL) always fits within ~960px.
-  const longest = Math.max(...chunk.map((w) => w.text.length));
-  const size = Math.min(112, Math.floor(960 / (longest * 0.62)));
-
-  return (
-    <div style={{ position: "absolute", top: 820, width: "100%", padding: "0 60px", textAlign: "center",
-      transform: `translateY(${interpolate(enter, [0, 1], [40, 0])}px)`, opacity: enter }}>
-      {chunk.map((w, i) => {
-        const active = t >= w.start && t < w.end + 0.05;
-        return (
-          <span key={i} style={{ fontFamily: FONT, fontWeight: 900, fontSize: size, lineHeight: 1.15,
-            color: active ? C.accent : C.text, margin: "0 14px", display: "inline-block",
-            transform: `scale(${active ? 1.08 : 1})`, textShadow: "0 8px 30px rgba(0,0,0,.6)",
-            WebkitTextStroke: "3px rgba(0,0,0,.35)" }}>
-            {w.text}
-          </span>
-        );
-      })}
-    </div>
-  );
-};
-
-// Series branding, visible the whole video so viewers recognise the format.
 const SeriesBadge: React.FC<{ n?: number }> = ({ n }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const s = spring({ frame, fps, config: { damping: 10, stiffness: 180 } });
   return (
-    <div style={{ position: "absolute", top: 120, width: "100%", textAlign: "center",
+    <div style={{ position: "absolute", top: 140, width: "100%", textAlign: "center",
       transform: `translateY(${interpolate(s, [0, 1], [-60, 0])}px)`, opacity: s }}>
       <span style={{ fontFamily: FONT, fontWeight: 900, fontSize: 56, letterSpacing: 4, color: C.bg1,
         background: `linear-gradient(90deg, ${C.accent}, ${C.accent2})`, padding: "12px 34px", borderRadius: 16 }}>
@@ -153,13 +67,77 @@ const SeriesBadge: React.FC<{ n?: number }> = ({ n }) => {
   );
 };
 
-export const Short: React.FC<ShortProps> = (p) => (
-  <AbsoluteFill>
-    <Background />
-    <ProgressBar duration={p.duration} />
-    <SeriesBadge n={p.tipNumber} />
-    <Header lines={p.lines} onScreenText={p.onScreenText} />
-    <Captions words={p.words} />
-    {p.audio ? <Audio src={staticFile(p.audio)} /> : null}
-  </AbsoluteFill>
-);
+const HookCard: React.FC<{ text: string; since: number }> = ({ text, since }) => {
+  const { fps } = useVideoConfig();
+  const pop = spring({ frame: since, fps, config: { damping: 12, stiffness: 160 } });
+  return (
+    <div style={{ position: "absolute", top: 330, width: "100%", textAlign: "center", padding: "0 70px",
+      transform: `scale(${0.8 + pop * 0.2})`, opacity: pop }}>
+      <div style={{ display: "inline-block", background: C.accent, color: C.bg1, fontFamily: FONT, fontWeight: 900, fontSize: 92,
+        lineHeight: 1.1, padding: "28px 44px", borderRadius: 28, boxShadow: "0 20px 60px rgba(124,243,197,.35)",
+        textTransform: "uppercase" }}>{text}</div>
+    </div>
+  );
+};
+
+const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const t = frame / fps;
+  const chunks: Word[][] = [];
+  let cur: Word[] = [];
+  words.forEach((w, i) => {
+    if (cur.length && (cur.length >= WORDS_PER_CHUNK || cur[0].line !== w.line)) { chunks.push(cur); cur = []; }
+    cur.push(w);
+    if (i === words.length - 1) chunks.push(cur);
+  });
+  const chunk = chunks.find((c) => t >= c[0].start && t < c[c.length - 1].end + 0.1);
+  if (!chunk) return null;
+  const enter = spring({ frame: frame - chunk[0].start * fps, fps, config: { damping: 14, stiffness: 200 } });
+  const longest = Math.max(...chunk.map((w) => w.text.length));
+  const size = Math.min(96, Math.floor(960 / (longest * 0.62)));
+  return (
+    <div style={{ position: "absolute", top: 930, width: "100%", padding: "0 60px", textAlign: "center",
+      transform: `translateY(${interpolate(enter, [0, 1], [30, 0])}px)`, opacity: enter }}>
+      {chunk.map((w, i) => {
+        const active = t >= w.start && t < w.end + 0.05;
+        return (
+          <span key={i} style={{ fontFamily: FONT, fontWeight: 900, fontSize: size, lineHeight: 1.15, margin: "0 12px",
+            color: active ? C.accent : C.text, display: "inline-block", transform: `scale(${active ? 1.08 : 1})`,
+            textShadow: "0 8px 30px rgba(0,0,0,.7)", WebkitTextStroke: "3px rgba(0,0,0,.35)" }}>{w.text}</span>
+        );
+      })}
+    </div>
+  );
+};
+
+export const Short: React.FC<ShortProps> = (p) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const t = frame / fps;
+  const idx = Math.max(0, p.lines.findIndex((l, i) => t < (p.lines[i + 1]?.start ?? Infinity)));
+  const line = p.lines[idx];
+  const since = Math.max(0, frame - Math.round(line.start * fps));
+
+  // Pose persists from the previous line when a line doesn't set one.
+  const poseAt = (i: number): Pose => { for (let j = i; j >= 0; j--) if (p.lines[j].pose) return p.lines[j].pose!; return "idle"; };
+  const pose = poseAt(idx), prevPose = idx > 0 ? poseAt(idx - 1) : "idle";
+  const poseSince = pose === prevPose ? 999 : since;
+  const prop = (line.prop ?? "none") as PropName;
+  const amp = p.amp?.[frame] ?? 0;
+
+  return (
+    <AbsoluteFill>
+      <Background />
+      <ProgressBar duration={p.duration} />
+      <SeriesBadge n={p.tipNumber} />
+      {line.kind === "hook" ? <HookCard text={p.onScreenText} since={since} /> : line.ui ? <Panel key={idx} ui={line.ui} since={since} /> : null}
+      <Captions words={p.words} />
+      <svg width={1080} height={1920} style={{ position: "absolute", inset: 0 }}>
+        <Character pose={pose} prevPose={prevPose} since={poseSince} amp={amp} y={1770} scale={1.12} />
+        <PropLayer key={idx} prop={prop} since={since} />
+      </svg>
+      {p.audio ? <Audio src={staticFile(p.audio)} /> : null}
+    </AbsoluteFill>
+  );
+};

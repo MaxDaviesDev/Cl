@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""batch.json -> voice (Kokoro) -> word timings -> Remotion render -> out/<id>.mp4
+"""batch.json -> voice -> word timings -> mouth envelope -> Remotion render -> out/<id>.mp4
 
-Usage:  .venv/bin/python make.py [--only ID] [--voice am_michael] [--speed 1.1] [--no-render]
-Uses 0 Claude tokens. Word timings come from faster-whisper when its model is available,
-otherwise they are estimated from each line's audio length (lines are synthesized separately).
+Usage:  .venv/bin/python make.py [--only ID] [--tts chatterbox|kokoro] [--voice-ref me.wav] [--no-render]
+Uses 0 Claude tokens.
+  --tts chatterbox  most human (default; runs tts_chatterbox.py in .venv-cb). --voice-ref clones a voice
+                    from a 10s+ clean sample you have rights to.
+  --tts kokoro      fast fallback (--voice af_heart, --speed 1.0)
+Word timings come from faster-whisper when available, else are estimated per line.
 """
-import argparse, json, os, re, subprocess, sys
+import argparse, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
-from kokoro_onnx import Kokoro
 
 ROOT = Path(__file__).resolve().parent
 VIDEO = ROOT / "video"
-GAP = 0.12  # seconds of silence between lines
+FPS = 30
+GAP = 0.14  # seconds of silence between lines
 FADE = 0.015  # short fades so joins between lines never click
 MIN_SECONDS = 60.5  # every video must be >= 1:00
+MAX_STRETCH = 0.85  # slowest playback rate allowed to reach MIN_SECONDS
 NUMBERS = ROOT / "numbers.json"  # id -> "AI TIP #N", stable across re-renders
+CB_PY = ROOT / ".venv-cb" / "bin" / "python"
+os.environ.setdefault("HF_HOME", str(ROOT / "models" / "hf"))
 BROWSER = os.environ.get(
     "REMOTION_BROWSER",
     "/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell",
@@ -40,7 +46,7 @@ def estimate_words(text, start, dur, line_idx):
     total, t, out = sum(weights), start, []
     for w, wt in zip(words, weights):
         d = dur * wt / total
-        out.append({"text": w, "start": round(t, 3), "end": round(t + d, 3), "line": line_idx})
+        out.append({"text": w, "start": t, "end": t + d, "line": line_idx})
         t += d
     return out
 
@@ -51,7 +57,7 @@ def whisper_words(model, wav, text, start, line_idx):
     script_words = text.split()
     if len(ws) != len(script_words):  # mismatch: keep script spelling, fall back to estimate
         return None
-    return [{"text": sw, "start": round(start + w.start, 3), "end": round(start + w.end, 3), "line": line_idx}
+    return [{"text": sw, "start": start + w.start, "end": start + w.end, "line": line_idx}
             for sw, w in zip(script_words, ws)]
 
 
@@ -75,50 +81,87 @@ def tip_number(sid):
     return nums[sid]
 
 
-def build(script, tts, whisper, voice, speed):
-    """Synthesize; if the voiceover is under MIN_SECONDS, re-synthesize slightly slower (down to 0.85x)."""
-    props, t = _build(script, tts, whisper, voice, speed)
-    if t < MIN_SECONDS:
-        slower = max(0.85, speed * t / MIN_SECONDS)
-        print(f"  {t:.1f}s is under {MIN_SECONDS}s, retrying at speed {slower:.2f}")
-        props, t = _build(script, tts, whisper, voice, slower)
-    if t < MIN_SECONDS:
-        sys.exit(f"[{script['id']}] only {t:.1f}s even at 0.85x: script too short, regenerate it with more lines")
-    return props, t
+def as_line(l):
+    return l if isinstance(l, dict) else {"text": l}
 
 
-def _build(script, tts, whisper, voice, speed):
+def scenes(script):
+    """(kind, text, pose, prop, ui) for every spoken line, in order."""
+    hook = f"{script['kicker'].rstrip(': ')}: {script['hook']}" if script.get("kicker") else script["hook"]
+    seq = [("hook", hook, script.get("hook_pose", "stressed"), script.get("hook_prop", "none"), None)]
+    for l in map(as_line, script["lines"]):
+        seq.append(("step", l["text"], l.get("pose"), l.get("prop", "none"), l.get("ui")))
+    seq.append(("loop", script["loop_line"], "pointing", "none", None))
+    return seq
+
+
+def synth_lines(texts, a, workdir):
+    """Return [(audio, sr)] per line."""
+    if a.tts == "chatterbox":
+        cfg = workdir / "lines.json"
+        cfg.write_text(json.dumps({"lines": texts, "ref": a.voice_ref, "exaggeration": a.exaggeration, "cfg": a.cfg}))
+        subprocess.run([str(CB_PY), str(ROOT / "tts_chatterbox.py"), str(cfg), str(workdir)], check=True)
+        return [sf.read(workdir / f"line{i}.wav", dtype="float32") for i in range(len(texts))]
+    from kokoro_onnx import Kokoro
+    k = Kokoro(str(ROOT / "models/kokoro-v1.0.onnx"), str(ROOT / "models/voices-v1.0.bin"))
+    return [k.create(t, voice=a.voice, speed=a.speed, lang="en-us") for t in texts]
+
+
+def envelope(wav_path, n_frames):
+    """Per-frame loudness 0..1 for lip sync."""
+    audio, sr = sf.read(wav_path, dtype="float32")
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+    hop = sr // FPS
+    rms = np.array([np.sqrt(np.mean(audio[i * hop:(i + 1) * hop] ** 2) + 1e-12) for i in range(n_frames)])
+    rms = rms / (np.percentile(rms, 95) + 1e-9)
+    rms = np.convolve(np.clip(rms, 0, 1), [0.25, 0.5, 0.25], mode="same")
+    return [round(float(x), 2) for x in rms]
+
+
+def build(script, a, whisper):
     sid = script["id"]
     pub = VIDEO / "public" / sid
     pub.mkdir(parents=True, exist_ok=True)
-    hook = f"{script['kicker'].rstrip(': ')}: {script['hook']}" if script.get("kicker") else script["hook"]
-    seq = [("hook", hook)] + [("step", l) for l in script["lines"]] + [("loop", script["loop_line"])]
+    seq = scenes(script)
 
-    chunks, lines, words, t, sr = [], [], [], 0.0, 24000
-    for i, (kind, text) in enumerate(seq):
-        audio, sr = tts.create(text, voice=voice, speed=speed, lang="en-us")
-        audio = trim(audio, sr)
-        dur = len(audio) / sr
-        tmp = pub / f"line{i}.wav"
-        sf.write(tmp, audio, sr)
-        ws = whisper_words(whisper, str(tmp), text, t, i) if whisper else None
-        words += ws or estimate_words(text, t, dur, i)
-        tmp.unlink()
-        lines.append({"text": text, "start": round(t, 3), "end": round(t + dur, 3), "kind": kind})
-        chunks += [audio, np.zeros(int(GAP * sr), dtype=audio.dtype)]
-        t += dur + GAP
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        audios = synth_lines([s[1] for s in seq], a, td)
+        chunks, lines, words, t, sr = [], [], [], 0.0, audios[0][1]
+        for i, ((kind, text, pose, prop, ui), (audio, _)) in enumerate(zip(seq, audios)):
+            audio = trim(audio, sr)
+            dur = len(audio) / sr
+            sf.write(td / "cur.wav", audio, sr)
+            ws = whisper_words(whisper, str(td / "cur.wav"), text, t, i) if whisper else None
+            words += ws or estimate_words(text, t, dur, i)
+            lines.append({"text": text, "start": t, "end": t + dur, "kind": kind, "pose": pose, "prop": prop, "ui": ui})
+            chunks += [audio, np.zeros(int(GAP * sr), dtype=audio.dtype)]
+            t += dur + GAP
+        sf.write(td / "raw.wav", np.concatenate(chunks), sr)
 
-    raw = pub / "raw.wav"
-    sf.write(raw, np.concatenate(chunks), sr)
-    # gentle cleanup: cut rumble, soften harsh highs, even out loudness to -14 LUFS (platform target)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
-                    "highpass=f=70,lowpass=f=11000,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=120,"
-                    "loudnorm=I=-14:TP=-1.5:LRA=9", "-ar", "48000", str(pub / "voice.wav")], check=True)
-    raw.unlink()
-    props = {"audio": f"{sid}/voice.wav", "duration": round(t, 3),
-             "onScreenText": script["on_screen_text"], "tipNumber": tip_number(sid), "lines": lines, "words": words}
+        # Guarantee >= 1:00 by slowing playback slightly (pitch preserved) instead of padding silence.
+        rate = 1.0
+        if t < MIN_SECONDS:
+            rate = t / MIN_SECONDS
+            if rate < MAX_STRETCH:
+                sys.exit(f"[{sid}] voice is {t:.1f}s; needs >{MAX_STRETCH:.0%} stretch. Regenerate with a longer script.")
+            print(f"  {t:.1f}s < {MIN_SECONDS}s: slowing to {rate:.3f}x")
+        # gentle cleanup: cut rumble, soften harsh highs, even out loudness to -14 LUFS (platform target)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(td / "raw.wav"), "-af",
+                        f"atempo={rate:.4f},highpass=f=70,lowpass=f=11000,"
+                        "acompressor=threshold=-20dB:ratio=2.5:attack=8:release=120,loudnorm=I=-14:TP=-1.5:LRA=9",
+                        "-ar", "48000", str(pub / "voice.wav")], check=True)
+
+    k = 1 / rate
+    for x in lines + words:
+        x["start"], x["end"] = round(x["start"] * k, 3), round(x["end"] * k, 3)
+    duration = round(t * k, 3)
+    props = {"audio": f"{sid}/voice.wav", "duration": duration, "onScreenText": script["on_screen_text"],
+             "tipNumber": tip_number(sid), "lines": lines, "words": words,
+             "amp": envelope(pub / "voice.wav", int(duration * FPS) + 12)}
     (pub / "props.json").write_text(json.dumps(props))
-    return pub / "props.json", t
+    return pub / "props.json", duration
 
 
 def render(sid, props_path):
@@ -136,18 +179,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--batch", default=str(ROOT / "batch.json"))
     ap.add_argument("--only", help="render a single script id")
-    ap.add_argument("--voice", default="af_heart")
-    ap.add_argument("--speed", type=float, default=1.0)
+    ap.add_argument("--tts", choices=["chatterbox", "kokoro"], default="chatterbox" if CB_PY.exists() else "kokoro")
+    ap.add_argument("--voice-ref", help="chatterbox: wav of the voice to clone (10s+, clean, yours/licensed)")
+    ap.add_argument("--exaggeration", type=float, default=0.55, help="chatterbox: 0.3 calm .. 0.9 dramatic")
+    ap.add_argument("--cfg", type=float, default=0.45, help="chatterbox: lower = faster, more natural pacing")
+    ap.add_argument("--voice", default="af_heart", help="kokoro voice")
+    ap.add_argument("--speed", type=float, default=1.0, help="kokoro speed")
     ap.add_argument("--no-render", action="store_true")
     a = ap.parse_args()
 
     scripts = json.load(open(a.batch))
     if a.only:
         scripts = [s for s in scripts if s["id"] == a.only] or sys.exit(f"no script with id {a.only}")
-    tts = Kokoro(str(ROOT / "models/kokoro-v1.0.onnx"), str(ROOT / "models/voices-v1.0.bin"))
     whisper = load_whisper()
     for s in scripts:
-        props, dur = build(s, tts, whisper, a.voice, a.speed)
+        print(f"[{s['id']}] synthesizing with {a.tts}...")
+        props, dur = build(s, a, whisper)
         print(f"[{s['id']}] voice {dur:.1f}s")
         if not a.no_render:
             print(f"  -> {render(s['id'], props)}")
