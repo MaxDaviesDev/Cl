@@ -7,3 +7,4 @@ video/public/*/
 numbers.json
 render.log
 .venv-cb/
+cache/

@@ -51,8 +51,11 @@ def estimate_words(text, start, dur, line_idx):
     return out
 
 
-def whisper_words(model, wav, text, start, line_idx):
-    segs, _ = model.transcribe(wav, word_timestamps=True, initial_prompt=text)
+def whisper_words(model, audio, sr, text, start, line_idx):
+    # pass 16 kHz mono float32 directly (avoids faster-whisper's file decoder / PyAV version issues)
+    n = int(len(audio) * 16000 / sr)
+    a16 = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
+    segs, _ = model.transcribe(a16, word_timestamps=True, initial_prompt=text)
     ws = [w for s in segs for w in s.words]
     script_words = text.split()
     if len(ws) != len(script_words):  # mismatch: keep script spelling, fall back to estimate
@@ -95,8 +98,21 @@ def scenes(script):
     return seq
 
 
-def synth_lines(texts, a, workdir):
-    """Return [(audio, sr)] per line."""
+def synth_lines(texts, a, workdir, cache):
+    """Return [(audio, sr)] per line, reusing cached lines whose text/voice settings are unchanged."""
+    import hashlib
+    cache.mkdir(parents=True, exist_ok=True)
+    key = lambda s: hashlib.sha1(json.dumps([s, a.tts, a.voice_ref, a.exaggeration, a.cfg, a.voice, a.speed]).encode()).hexdigest()[:16]
+    paths = [cache / f"{key(s)}.wav" for s in texts]
+    todo = [i for i, p in enumerate(paths) if not p.exists()]
+    if todo:
+        print(f"  synthesizing {len(todo)}/{len(texts)} lines")
+        for i, res in zip(todo, _synth([texts[i] for i in todo], a, workdir)):
+            sf.write(paths[i], *res)
+    return [sf.read(p, dtype="float32") for p in paths]
+
+
+def _synth(texts, a, workdir):
     if a.tts == "chatterbox":
         cfg = workdir / "lines.json"
         cfg.write_text(json.dumps({"lines": texts, "ref": a.voice_ref, "exaggeration": a.exaggeration, "cfg": a.cfg}))
@@ -127,13 +143,12 @@ def build(script, a, whisper):
 
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
-        audios = synth_lines([s[1] for s in seq], a, td)
+        audios = synth_lines([s[1] for s in seq], a, td, ROOT / "cache" / sid)
         chunks, lines, words, t, sr = [], [], [], 0.0, audios[0][1]
         for i, ((kind, text, pose, prop, ui), (audio, _)) in enumerate(zip(seq, audios)):
             audio = trim(audio, sr)
             dur = len(audio) / sr
-            sf.write(td / "cur.wav", audio, sr)
-            ws = whisper_words(whisper, str(td / "cur.wav"), text, t, i) if whisper else None
+            ws = whisper_words(whisper, audio, sr, text, t, i) if whisper else None
             words += ws or estimate_words(text, t, dur, i)
             lines.append({"text": text, "start": t, "end": t + dur, "kind": kind, "pose": pose, "prop": prop, "ui": ui})
             chunks += [audio, np.zeros(int(GAP * sr), dtype=audio.dtype)]
