@@ -4,6 +4,7 @@
     "type": "object",
     "required": [
       "id",
+      "kicker",
       "hook",
       "lines",
       "loop_line",
@@ -17,16 +18,20 @@
         "type": "string",
         "description": "kebab-case slug"
       },
+      "kicker": {
+        "type": "string",
+        "description": "2-4 word spoken opener said right before the hook, ending in a colon. Vary it across the batch: e.g. 'AI tip:', 'Free AI trick:', 'Hidden AI shortcut:', 'AI hack nobody uses:'."
+      },
       "hook": {
         "type": "string",
-        "description": "First spoken line, <=12 words. Must name a specific real tool OR a concrete number/result. Curiosity gap: promise the payoff, don't give it yet. Never start with 'Did you know', 'This AI tool', or 'Stop'."
+        "description": "First spoken line, <=12 words. Must name a specific real tool OR a concrete number/result. Curiosity gap: promise the payoff, don't give it yet. Never start with 'Did you know', 'This AI tool', or 'Stop'. Spoken right after the kicker, so it must read naturally after it."
       },
       "lines": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "4-8 short spoken lines, ~25-45s total. Concrete steps the viewer can copy (exact prompt text, menu names). No filler, no intro, no 'In this video'."
+        "description": "4-8 short spoken lines, ~25-45s total. Concrete steps the viewer can copy (exact prompt text, menu names). No filler, no intro, no 'In this video'. Only describe features you are confident exist today; if unsure, pick a different tip."
       },
       "loop_line": {
         "type": "string",

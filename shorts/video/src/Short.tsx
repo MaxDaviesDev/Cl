@@ -15,6 +15,7 @@ export type ShortProps = {
   audio: string;
   duration: number;
   onScreenText: string;
+  tipNumber?: number;
   lines: Line[];
   words: Word[];
 };
@@ -74,7 +75,7 @@ const Header: React.FC<{ lines: Line[]; onScreenText: string }> = ({ lines, onSc
 
   if (line.kind === "hook") {
     return (
-      <div style={{ position: "absolute", top: 300, width: "100%", textAlign: "center", padding: "0 70px",
+      <div style={{ position: "absolute", top: 330, width: "100%", textAlign: "center", padding: "0 70px",
         transform: `scale(${0.8 + pop * 0.2})`, opacity: pop }}>
         <div style={{ display: "inline-block", background: C.accent, color: C.bg1, fontFamily: FONT,
           fontWeight: 900, fontSize: 92, lineHeight: 1.1, padding: "28px 44px", borderRadius: 28,
@@ -87,7 +88,7 @@ const Header: React.FC<{ lines: Line[]; onScreenText: string }> = ({ lines, onSc
   const stepNo = lines.slice(0, idx + 1).filter((l) => l.kind === "step").length;
   const total = lines.filter((l) => l.kind === "step").length;
   return (
-    <div style={{ position: "absolute", top: 260, width: "100%", textAlign: "center", opacity: pop }}>
+    <div style={{ position: "absolute", top: 300, width: "100%", textAlign: "center", opacity: pop }}>
       <div style={{ display: "inline-block", fontFamily: FONT, fontWeight: 800, fontSize: 48,
         color: C.accent, border: `4px solid ${C.accent}`, borderRadius: 999, padding: "14px 40px" }}>
         {line.kind === "loop" ? "↻" : `STEP ${stepNo}/${total}`}
@@ -114,6 +115,9 @@ const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
   if (!chunk) return null;
   const local = frame - chunk[0].start * fps;
   const enter = spring({ frame: local, fps, config: { damping: 14, stiffness: 200 } });
+  // Shrink so the longest word (e.g. a URL) always fits within ~960px.
+  const longest = Math.max(...chunk.map((w) => w.text.length));
+  const size = Math.min(112, Math.floor(960 / (longest * 0.62)));
 
   return (
     <div style={{ position: "absolute", top: 820, width: "100%", padding: "0 60px", textAlign: "center",
@@ -121,7 +125,7 @@ const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
       {chunk.map((w, i) => {
         const active = t >= w.start && t < w.end + 0.05;
         return (
-          <span key={i} style={{ fontFamily: FONT, fontWeight: 900, fontSize: 112, lineHeight: 1.15,
+          <span key={i} style={{ fontFamily: FONT, fontWeight: 900, fontSize: size, lineHeight: 1.15,
             color: active ? C.accent : C.text, margin: "0 14px", display: "inline-block",
             transform: `scale(${active ? 1.08 : 1})`, textShadow: "0 8px 30px rgba(0,0,0,.6)",
             WebkitTextStroke: "3px rgba(0,0,0,.35)" }}>
@@ -133,10 +137,27 @@ const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
   );
 };
 
+// Series branding, visible the whole video so viewers recognise the format.
+const SeriesBadge: React.FC<{ n?: number }> = ({ n }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const s = spring({ frame, fps, config: { damping: 10, stiffness: 180 } });
+  return (
+    <div style={{ position: "absolute", top: 120, width: "100%", textAlign: "center",
+      transform: `translateY(${interpolate(s, [0, 1], [-60, 0])}px)`, opacity: s }}>
+      <span style={{ fontFamily: FONT, fontWeight: 900, fontSize: 56, letterSpacing: 4, color: C.bg1,
+        background: `linear-gradient(90deg, ${C.accent}, ${C.accent2})`, padding: "12px 34px", borderRadius: 16 }}>
+        AI TIP{n ? ` #${n}` : ""}
+      </span>
+    </div>
+  );
+};
+
 export const Short: React.FC<ShortProps> = (p) => (
   <AbsoluteFill>
     <Background />
     <ProgressBar duration={p.duration} />
+    <SeriesBadge n={p.tipNumber} />
     <Header lines={p.lines} onScreenText={p.onScreenText} />
     <Captions words={p.words} />
     {p.audio ? <Audio src={staticFile(p.audio)} /> : null}

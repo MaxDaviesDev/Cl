@@ -14,7 +14,9 @@ from kokoro_onnx import Kokoro
 
 ROOT = Path(__file__).resolve().parent
 VIDEO = ROOT / "video"
-GAP = 0.18  # seconds of silence between lines
+GAP = 0.12  # seconds of silence between lines
+FADE = 0.015  # short fades so joins between lines never click
+NUMBERS = ROOT / "numbers.json"  # id -> "AI TIP #N", stable across re-renders
 BROWSER = os.environ.get(
     "REMOTION_BROWSER",
     "/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell",
@@ -52,16 +54,37 @@ def whisper_words(model, wav, text, start, line_idx):
             for sw, w in zip(script_words, ws)]
 
 
+def trim(audio, sr, thresh=0.01):
+    """Trim silence at both ends, then fade in/out so concatenated lines join smoothly."""
+    idx = np.where(np.abs(audio) > thresh)[0]
+    if not idx.size:
+        return audio
+    a = audio[max(0, idx[0] - int(0.02 * sr)): idx[-1] + int(0.06 * sr)].copy()
+    n = int(FADE * sr)
+    a[:n] *= np.linspace(0, 1, n)
+    a[-n:] *= np.linspace(1, 0, n)
+    return a
+
+
+def tip_number(sid):
+    nums = json.loads(NUMBERS.read_text()) if NUMBERS.exists() else {}
+    if sid not in nums:
+        nums[sid] = max(nums.values(), default=0) + 1
+        NUMBERS.write_text(json.dumps(nums, indent=1))
+    return nums[sid]
+
+
 def build(script, tts, whisper, voice, speed):
     sid = script["id"]
     pub = VIDEO / "public" / sid
     pub.mkdir(parents=True, exist_ok=True)
-    seq = [("hook", script["hook"])] + [("step", l) for l in script["lines"]] + [("loop", script["loop_line"])]
+    hook = f"{script['kicker'].rstrip(': ')}: {script['hook']}" if script.get("kicker") else script["hook"]
+    seq = [("hook", hook)] + [("step", l) for l in script["lines"]] + [("loop", script["loop_line"])]
 
     chunks, lines, words, t, sr = [], [], [], 0.0, 24000
     for i, (kind, text) in enumerate(seq):
         audio, sr = tts.create(text, voice=voice, speed=speed, lang="en-us")
-        audio = np.trim_zeros(audio, "f") if audio.size else audio
+        audio = trim(audio, sr)
         dur = len(audio) / sr
         tmp = pub / f"line{i}.wav"
         sf.write(tmp, audio, sr)
@@ -72,9 +95,15 @@ def build(script, tts, whisper, voice, speed):
         chunks += [audio, np.zeros(int(GAP * sr), dtype=audio.dtype)]
         t += dur + GAP
 
-    sf.write(pub / "voice.wav", np.concatenate(chunks), sr)
+    raw = pub / "raw.wav"
+    sf.write(raw, np.concatenate(chunks), sr)
+    # gentle cleanup: cut rumble, soften harsh highs, even out loudness to -14 LUFS (platform target)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-af",
+                    "highpass=f=70,lowpass=f=11000,acompressor=threshold=-20dB:ratio=2.5:attack=8:release=120,"
+                    "loudnorm=I=-14:TP=-1.5:LRA=9", "-ar", "48000", str(pub / "voice.wav")], check=True)
+    raw.unlink()
     props = {"audio": f"{sid}/voice.wav", "duration": round(t, 3),
-             "onScreenText": script["on_screen_text"], "lines": lines, "words": words}
+             "onScreenText": script["on_screen_text"], "tipNumber": tip_number(sid), "lines": lines, "words": words}
     (pub / "props.json").write_text(json.dumps(props))
     return pub / "props.json", t
 
@@ -94,8 +123,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--batch", default=str(ROOT / "batch.json"))
     ap.add_argument("--only", help="render a single script id")
-    ap.add_argument("--voice", default="am_michael")
-    ap.add_argument("--speed", type=float, default=1.1)
+    ap.add_argument("--voice", default="af_heart")
+    ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--no-render", action="store_true")
     a = ap.parse_args()
 

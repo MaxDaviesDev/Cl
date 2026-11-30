@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 NICHE="${1:?usage: ./gen.sh \"niche\" [count] [model]}"
 COUNT="${2:-10}"
-MODEL="${3:-haiku}"
+MODEL="${3:-sonnet}"
 
 PROMPT="Write $COUNT short-form video scripts (YouTube Shorts/TikTok) for the niche: $NICHE.
 Follow this JSON Schema exactly:
