@@ -17,7 +17,7 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parent
 VIDEO = ROOT / "video"
 FPS = 30
-GAP = 0.14  # seconds of silence between lines
+GAP = 0.3  # breath between sentence groups
 FADE = 0.015  # short fades so joins between lines never click
 MIN_SECONDS = 60.5  # every video must be >= 1:00
 MAX_STRETCH = 0.85  # slowest playback rate allowed to reach MIN_SECONDS
@@ -203,8 +203,8 @@ def build(script, a, whisper):
         sf.write(td / "raw.wav", np.concatenate(chunks), sr)
 
         # Guarantee >= 1:00 by slowing playback slightly (pitch preserved) instead of padding silence.
-        rate = 1.0
-        if t < MIN_SECONDS:
+        rate = a.tempo
+        if t / rate < MIN_SECONDS:
             rate = t / MIN_SECONDS
             if rate < MAX_STRETCH:
                 sys.exit(f"[{sid}] voice is {t:.1f}s; needs >{MAX_STRETCH:.0%} stretch. Regenerate with a longer script.")
@@ -243,12 +243,13 @@ def main():
     ap.add_argument("--only", help="render a single script id")
     ap.add_argument("--tts", choices=["chatterbox", "kokoro"], default="chatterbox" if CB_PY.exists() else "kokoro")
     ap.add_argument("--voice-ref", help="chatterbox: wav of the voice to clone (10s+, clean, yours/licensed)")
-    ap.add_argument("--exaggeration", type=float, default=0.6, help="chatterbox body: 0.3 calm .. 0.9 dramatic")
-    ap.add_argument("--cfg", type=float, default=0.4, help="chatterbox body: lower = faster, livelier pacing")
-    ap.add_argument("--hook-exaggeration", type=float, default=0.8, help="chatterbox hook: extra energy")
-    ap.add_argument("--hook-cfg", type=float, default=0.3, help="chatterbox hook")
+    ap.add_argument("--exaggeration", type=float, default=0.5, help="chatterbox body: 0.3 calm .. 0.9 dramatic")
+    ap.add_argument("--cfg", type=float, default=0.55, help="chatterbox body: lower = faster, livelier pacing")
+    ap.add_argument("--hook-exaggeration", type=float, default=0.7, help="chatterbox hook: extra energy")
+    ap.add_argument("--hook-cfg", type=float, default=0.45, help="chatterbox hook")
     ap.add_argument("--voice", default="af_heart", help="kokoro voice")
     ap.add_argument("--speed", type=float, default=1.0, help="kokoro speed")
+    ap.add_argument("--tempo", type=float, default=0.94, help="overall playback speed (pitch kept); <1 = slower")
     ap.add_argument("--no-render", action="store_true")
     a = ap.parse_args()
 
