@@ -74,7 +74,7 @@ export const Character: React.FC<{
   const typeJitter = pose === "typing" ? Math.sin(frame * 1.3) * 6 : 0;
   const hop = pose === "celebrate" ? -Math.abs(Math.sin(frame / 6)) * 28 * t : 0;
   const shake = pose === "stressed" ? Math.sin(frame * 0.9) * 2 * t : 0;
-  const blink = frame % 105 < 4 ? 1 : 0;
+  const blink = (frame + 60) % 105 < 4 ? 1 : 0;
   const lids = Math.max(n("lids"), blink);
   const mouthKind = t > 0.5 ? B.mouth : A.mouth;
 

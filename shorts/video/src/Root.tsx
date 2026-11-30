@@ -1,5 +1,6 @@
 import React from "react";
-import { Composition } from "remotion";
+import { Composition, Still } from "remotion";
+import { Avatar } from "./Avatar";
 import { Short, ShortProps } from "./Short";
 
 const FPS = 30;
@@ -18,6 +19,8 @@ const demo: ShortProps = {
 };
 
 export const Root: React.FC = () => (
+  <>
+  <Still id="Avatar" component={Avatar} width={800} height={800} />
   <Composition
     id="Short"
     component={Short}
@@ -30,4 +33,5 @@ export const Root: React.FC = () => (
       durationInFrames: Math.ceil((props.duration + 0.4) * FPS),
     })}
   />
+  </>
 );
