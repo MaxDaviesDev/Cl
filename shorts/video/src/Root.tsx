@@ -1,6 +1,7 @@
 import React from "react";
 import { Composition, Still } from "remotion";
 import { Avatar } from "./Avatar";
+import { Banner } from "./Banner";
 import { Short, ShortProps } from "./Short";
 
 const FPS = 30;
@@ -21,6 +22,7 @@ const demo: ShortProps = {
 export const Root: React.FC = () => (
   <>
   <Still id="Avatar" component={Avatar} width={800} height={800} />
+  <Still id="Banner" component={Banner} width={2560} height={1440} />
   <Composition
     id="Short"
     component={Short}
