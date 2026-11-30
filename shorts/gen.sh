@@ -10,12 +10,15 @@ MODEL="${3:-haiku}"
 PROMPT="Write $COUNT short-form video scripts (YouTube Shorts/TikTok) for the niche: $NICHE.
 Follow this JSON Schema exactly:
 $(cat schema.json)
-Output ONLY the raw JSON array. No prose, no code fences."
+Return exactly $COUNT items, each a different tip. Output ONLY the raw JSON array. No prose, no code fences."
 
 # --tools \"\" : no tool use, so no file reads or extra turns (keeps tokens minimal)
-claude -p --model "$MODEL" --tools "" --output-format json "$PROMPT" \
+claude -p --model "$MODEL" --tools "" --output-format json "$PROMPT" < /dev/null \
   | jq -r '.result' \
   | sed -e '/^```/d' \
   | jq '.' > batch.json
 
-echo "Wrote $(jq length batch.json) scripts to shorts/batch.json"
+N=$(jq length batch.json)
+BAD=$(jq '[.[] | select((.loop_line|ascii_downcase) == (.hook|ascii_downcase))] | length' batch.json)
+echo "Wrote $N scripts to shorts/batch.json ($BAD with loop_line == hook)"
+[ "$N" -eq "$COUNT" ] || echo "WARNING: asked for $COUNT, got $N" >&2

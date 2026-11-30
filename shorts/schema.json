@@ -2,16 +2,58 @@
   "type": "array",
   "items": {
     "type": "object",
-    "required": ["id", "hook", "lines", "loop_line", "on_screen_text", "broll_keywords", "title", "hashtags"],
+    "required": [
+      "id",
+      "hook",
+      "lines",
+      "loop_line",
+      "on_screen_text",
+      "broll_keywords",
+      "title",
+      "hashtags"
+    ],
     "properties": {
-      "id": { "type": "string", "description": "kebab-case slug" },
-      "hook": { "type": "string", "description": "First spoken line, <=12 words, payoff or bold claim, no 'Did you know'" },
-      "lines": { "type": "array", "items": { "type": "string" }, "description": "4-8 short spoken lines, no filler, ~25-45s total" },
-      "loop_line": { "type": "string", "description": "Final line that flows back into the hook for a seamless replay" },
-      "on_screen_text": { "type": "string", "description": "<=6 word overlay shown during the hook" },
-      "broll_keywords": { "type": "array", "items": { "type": "string" }, "description": "1 stock-footage search term per line" },
-      "title": { "type": "string", "description": "<=60 chars, includes the main keyword" },
-      "hashtags": { "type": "array", "items": { "type": "string" }, "maxItems": 5 }
+      "id": {
+        "type": "string",
+        "description": "kebab-case slug"
+      },
+      "hook": {
+        "type": "string",
+        "description": "First spoken line, <=12 words. Must name a specific real tool OR a concrete number/result. Curiosity gap: promise the payoff, don't give it yet. Never start with 'Did you know', 'This AI tool', or 'Stop'."
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "4-8 short spoken lines, ~25-45s total. Concrete steps the viewer can copy (exact prompt text, menu names). No filler, no intro, no 'In this video'."
+      },
+      "loop_line": {
+        "type": "string",
+        "description": "Last spoken line: an unfinished sentence that grammatically leads straight into the hook when the video replays (e.g. hook 'ChatGPT can read a 40-page PDF in 30 seconds.' -> loop 'And if you hate reading reports, remember:'). Must NOT repeat or paraphrase the hook."
+      },
+      "on_screen_text": {
+        "type": "string",
+        "description": "<=6 word overlay shown during the hook"
+      },
+      "broll_keywords": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "1 stock-footage search term per line"
+      },
+      "title": {
+        "type": "string",
+        "description": "<=60 chars, includes the main keyword"
+      },
+      "hashtags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 5
+      }
     }
   }
 }
