@@ -129,6 +129,7 @@ def envelope(wav_path, n_frames):
     if audio.ndim > 1:
         audio = audio.mean(axis=1)
     hop = sr // FPS
+    audio = np.pad(audio, (0, max(0, n_frames * hop - len(audio))))  # frames past the end are silent
     rms = np.array([np.sqrt(np.mean(audio[i * hop:(i + 1) * hop] ** 2) + 1e-12) for i in range(n_frames)])
     rms = rms / (np.percentile(rms, 95) + 1e-9)
     rms = np.convolve(np.clip(rms, 0, 1), [0.25, 0.5, 0.25], mode="same")

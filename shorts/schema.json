@@ -28,7 +28,7 @@
       },
       "lines": {
         "type": "array",
-        "description": "10-14 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) must be 165-190 so the voiceover runs 60-70s. Tell it as a mini story about Sam, an everyday person: 1-2 lines on Sam's frustrating problem, Sam discovers the tip, then concrete copyable steps (exact prompt text, menu names) addressed to the viewer ('you'), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
+        "description": "10-14 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) must be 185-205 so the voiceover runs 60-70s. Tell it as a mini story about Sam, an everyday person: 1-2 lines on Sam's frustrating problem, Sam discovers the tip, then concrete copyable steps (exact prompt text, menu names) addressed to the viewer ('you'), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
         "items": {
           "type": "object",
           "required": [

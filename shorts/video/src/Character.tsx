@@ -16,8 +16,8 @@ const POSES: Record<Pose, P> = {
   stressed:  { lU: 150, lF: 75,  rU: 150, rF: 75,  head: 0,  lean: 0,  brow: 18,  mouth: "o",     lookY: 0,  lids: 0 },
   thinking:  { lU: 12,  lF: 10,  rU: 18,  rF: -150, head: -7, lean: 0,  brow: -8,  mouth: "flat",  lookY: -6, lids: 0 },
   typing:    { lU: 22,  lF: -78, rU: 22,  rF: -78, head: 4,  lean: 0,  brow: 0,   mouth: "flat",  lookY: 6,  lids: 0.2 },
-  pointing:  { lU: 12,  lF: 8,   rU: 145, rF: 8,   head: -5, lean: -2, brow: -4,  mouth: "grin",  lookY: -5, lids: 0 },
-  celebrate: { lU: 160, lF: 12,  rU: 160, rF: 12,  head: 0,  lean: 0,  brow: -6,  mouth: "grin",  lookY: -2, lids: 0 },
+  pointing:  { lU: 12,  lF: 8,   rU: 145, rF: 8,   head: -5, lean: -2, brow: 0,   mouth: "grin",  lookY: -5, lids: 0 },
+  celebrate: { lU: 160, lF: 12,  rU: 160, rF: 12,  head: 0,  lean: 0,  brow: -2,  mouth: "grin",  lookY: -2, lids: 0 },
   shrug:     { lU: 45,  lF: 65,  rU: 45,  rF: 65,  head: 6,  lean: 0,  brow: 14,  mouth: "flat",  lookY: 0,  lids: 0 },
   tired:     { lU: 3,   lF: 2,   rU: 3,   rF: 2,   head: 8,  lean: 3,  brow: 12,  mouth: "frown", lookY: 6,  lids: 0.55 },
 };
@@ -42,6 +42,11 @@ const Arm: React.FC<{ x: number; y: number; side: 1 | -1; u: number; f: number }
 
 const MouthShape: React.FC<{ kind: Mouth; open: number }> = ({ kind, open }) => {
   const o = Math.min(1, open);
+  if ((kind === "smile" || kind === "grin") && o > 0.25) {
+    // happy talking mouth: open D-shape that keeps the smile
+    const h = 8 + o * 20;
+    return <path d={`M -22 38 Q 0 ${38 + h * 1.6} 22 38 Q 0 ${44} -22 38 Z`} fill={COL.outline} />;
+  }
   if (kind === "o" || o > 0.25) {
     const h = kind === "o" ? 14 + o * 8 : 4 + o * 18;
     return <ellipse cx={0} cy={44} rx={kind === "o" ? 11 : 16} ry={h / 2} fill={COL.outline} />;

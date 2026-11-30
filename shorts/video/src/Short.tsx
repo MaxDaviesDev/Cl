@@ -95,9 +95,9 @@ const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
   if (!chunk) return null;
   const enter = spring({ frame: frame - chunk[0].start * fps, fps, config: { damping: 14, stiffness: 200 } });
   const longest = Math.max(...chunk.map((w) => w.text.length));
-  const size = Math.min(96, Math.floor(960 / (longest * 0.62)));
+  const size = Math.min(88, Math.floor(960 / (longest * 0.62)));
   return (
-    <div style={{ position: "absolute", top: 930, width: "100%", padding: "0 60px", textAlign: "center",
+    <div style={{ position: "absolute", top: 790, width: "100%", padding: "0 60px", textAlign: "center",
       transform: `translateY(${interpolate(enter, [0, 1], [30, 0])}px)`, opacity: enter }}>
       {chunk.map((w, i) => {
         const active = t >= w.start && t < w.end + 0.05;
