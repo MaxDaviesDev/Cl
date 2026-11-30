@@ -1,1 +1,6 @@
 batch.json
+.venv/
+models/
+out/
+video/node_modules/
+video/public/*/

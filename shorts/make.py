@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""batch.json -> voice (Kokoro) -> word timings -> Remotion render -> out/<id>.mp4
+
+Usage:  .venv/bin/python make.py [--only ID] [--voice am_michael] [--speed 1.1] [--no-render]
+Uses 0 Claude tokens. Word timings come from faster-whisper when its model is available,
+otherwise they are estimated from each line's audio length (lines are synthesized separately).
+"""
+import argparse, json, os, re, subprocess, sys
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from kokoro_onnx import Kokoro
+
+ROOT = Path(__file__).resolve().parent
+VIDEO = ROOT / "video"
+GAP = 0.18  # seconds of silence between lines
+BROWSER = os.environ.get(
+    "REMOTION_BROWSER",
+    "/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell",
+)
+
+
+def load_whisper():
+    try:
+        from faster_whisper import WhisperModel
+        return WhisperModel("base.en", device="cpu", compute_type="int8",
+                            download_root=str(ROOT / "models" / "whisper"))
+    except Exception as e:  # not installed or model download blocked
+        print(f"  (whisper unavailable, estimating word timings: {type(e).__name__})")
+        return None
+
+
+def estimate_words(text, start, dur, line_idx):
+    words = text.split()
+    weights = [len(re.sub(r"\W", "", w)) + 2 for w in words]
+    total, t, out = sum(weights), start, []
+    for w, wt in zip(words, weights):
+        d = dur * wt / total
+        out.append({"text": w, "start": round(t, 3), "end": round(t + d, 3), "line": line_idx})
+        t += d
+    return out
+
+
+def whisper_words(model, wav, text, start, line_idx):
+    segs, _ = model.transcribe(wav, word_timestamps=True, initial_prompt=text)
+    ws = [w for s in segs for w in s.words]
+    script_words = text.split()
+    if len(ws) != len(script_words):  # mismatch: keep script spelling, fall back to estimate
+        return None
+    return [{"text": sw, "start": round(start + w.start, 3), "end": round(start + w.end, 3), "line": line_idx}
+            for sw, w in zip(script_words, ws)]
+
+
+def build(script, tts, whisper, voice, speed):
+    sid = script["id"]
+    pub = VIDEO / "public" / sid
+    pub.mkdir(parents=True, exist_ok=True)
+    seq = [("hook", script["hook"])] + [("step", l) for l in script["lines"]] + [("loop", script["loop_line"])]
+
+    chunks, lines, words, t, sr = [], [], [], 0.0, 24000
+    for i, (kind, text) in enumerate(seq):
+        audio, sr = tts.create(text, voice=voice, speed=speed, lang="en-us")
+        audio = np.trim_zeros(audio, "f") if audio.size else audio
+        dur = len(audio) / sr
+        tmp = pub / f"line{i}.wav"
+        sf.write(tmp, audio, sr)
+        ws = whisper_words(whisper, str(tmp), text, t, i) if whisper else None
+        words += ws or estimate_words(text, t, dur, i)
+        tmp.unlink()
+        lines.append({"text": text, "start": round(t, 3), "end": round(t + dur, 3), "kind": kind})
+        chunks += [audio, np.zeros(int(GAP * sr), dtype=audio.dtype)]
+        t += dur + GAP
+
+    sf.write(pub / "voice.wav", np.concatenate(chunks), sr)
+    props = {"audio": f"{sid}/voice.wav", "duration": round(t, 3),
+             "onScreenText": script["on_screen_text"], "lines": lines, "words": words}
+    (pub / "props.json").write_text(json.dumps(props))
+    return pub / "props.json", t
+
+
+def render(sid, props_path):
+    out = ROOT / "out" / f"{sid}.mp4"
+    out.parent.mkdir(exist_ok=True)
+    cmd = ["npx", "remotion", "render", "src/index.ts", "Short", str(out), f"--props={props_path}",
+           "--log=error", "--concurrency=50%"]
+    if Path(BROWSER).exists():
+        cmd.append(f"--browser-executable={BROWSER}")
+    subprocess.run(cmd, cwd=VIDEO, check=True)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--batch", default=str(ROOT / "batch.json"))
+    ap.add_argument("--only", help="render a single script id")
+    ap.add_argument("--voice", default="am_michael")
+    ap.add_argument("--speed", type=float, default=1.1)
+    ap.add_argument("--no-render", action="store_true")
+    a = ap.parse_args()
+
+    scripts = json.load(open(a.batch))
+    if a.only:
+        scripts = [s for s in scripts if s["id"] == a.only] or sys.exit(f"no script with id {a.only}")
+    tts = Kokoro(str(ROOT / "models/kokoro-v1.0.onnx"), str(ROOT / "models/voices-v1.0.bin"))
+    whisper = load_whisper()
+    for s in scripts:
+        props, dur = build(s, tts, whisper, a.voice, a.speed)
+        print(f"[{s['id']}] voice {dur:.1f}s")
+        if not a.no_render:
+            print(f"  -> {render(s['id'], props)}")
+
+
+if __name__ == "__main__":
+    main()
