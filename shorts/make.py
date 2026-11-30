@@ -90,7 +90,7 @@ def as_line(l):
 
 def scenes(script):
     """(kind, text, pose, prop, ui) for every spoken line, in order."""
-    hook = f"{script['kicker'].rstrip(': ')}: {script['hook']}" if script.get("kicker") else script["hook"]
+    hook = f"{script['kicker'].rstrip(': ')} {script['hook']}" if script.get("kicker") else script["hook"]
     seq = [("hook", hook, script.get("hook_pose", "stressed"), script.get("hook_prop", "none"), None)]
     for l in map(as_line, script["lines"]):
         seq.append(("step", l["text"], l.get("pose"), l.get("prop", "none"), l.get("ui")))
@@ -98,29 +98,58 @@ def scenes(script):
     return seq
 
 
-def synth_lines(texts, a, workdir, cache):
-    """Return [(audio, sr)] per line, reusing cached lines whose text/voice settings are unchanged."""
+def synth_lines(items, a, workdir, cache):
+    """items: [{text, exaggeration, cfg}]. Return [(audio, sr)], reusing cached audio for unchanged items."""
     import hashlib
     cache.mkdir(parents=True, exist_ok=True)
-    key = lambda s: hashlib.sha1(json.dumps([s, a.tts, a.voice_ref, a.exaggeration, a.cfg, a.voice, a.speed]).encode()).hexdigest()[:16]
-    paths = [cache / f"{key(s)}.wav" for s in texts]
+    key = lambda it: hashlib.sha1(json.dumps([it, a.tts, a.voice_ref, a.voice, a.speed], sort_keys=True).encode()).hexdigest()[:16]
+    paths = [cache / f"{key(it)}.wav" for it in items]
     todo = [i for i, p in enumerate(paths) if not p.exists()]
     if todo:
-        print(f"  synthesizing {len(todo)}/{len(texts)} lines")
-        for i, res in zip(todo, _synth([texts[i] for i in todo], a, workdir)):
+        print(f"  synthesizing {len(todo)}/{len(items)} chunks")
+        for i, res in zip(todo, _synth([items[i] for i in todo], a, workdir)):
             sf.write(paths[i], *res)
     return [sf.read(p, dtype="float32") for p in paths]
 
 
-def _synth(texts, a, workdir):
+def _synth(items, a, workdir):
     if a.tts == "chatterbox":
         cfg = workdir / "lines.json"
-        cfg.write_text(json.dumps({"lines": texts, "ref": a.voice_ref, "exaggeration": a.exaggeration, "cfg": a.cfg}))
+        cfg.write_text(json.dumps({"items": items, "ref": a.voice_ref}))
         subprocess.run([str(CB_PY), str(ROOT / "tts_chatterbox.py"), str(cfg), str(workdir)], check=True)
-        return [sf.read(workdir / f"line{i}.wav", dtype="float32") for i in range(len(texts))]
+        return [sf.read(workdir / f"line{i}.wav", dtype="float32") for i in range(len(items))]
     from kokoro_onnx import Kokoro
     k = Kokoro(str(ROOT / "models/kokoro-v1.0.onnx"), str(ROOT / "models/voices-v1.0.bin"))
-    return [k.create(t, voice=a.voice, speed=a.speed, lang="en-us") for t in texts]
+    return [k.create(it["text"], voice=a.voice, speed=a.speed, lang="en-us") for it in items]
+
+
+def group_lines(seq, max_chars=230, max_lines=3):
+    """Hook alone (punchy delivery); the rest in flowing chunks of 2-3 sentences for natural intonation."""
+    groups, cur = [[0]], []
+    for i in range(1, len(seq)):
+        if cur and (len(cur) >= max_lines or sum(len(seq[j][1]) for j in cur) + len(seq[i][1]) > max_chars):
+            groups.append(cur); cur = []
+        cur.append(i)
+    groups.append(cur)
+    return groups
+
+
+def align(script_words, ww, t0, dur):
+    """Map script words to times by character position along whisper's words (robust to tokenisation
+    differences like URLs or numbers). Falls back to even spread by characters if whisper returned nothing."""
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())
+    sl = np.array([max(1, len(norm(w))) for w in script_words], float)
+    s_start = np.concatenate([[0], np.cumsum(sl)[:-1]]) / sl.sum()
+    s_end = np.cumsum(sl) / sl.sum()
+    if ww:
+        wl = np.array([max(1, len(norm(w.word))) for w in ww], float)
+        w0 = np.concatenate([[0], np.cumsum(wl)[:-1]]) / wl.sum()
+        w1 = np.cumsum(wl) / wl.sum()
+        pos = np.ravel(np.column_stack([w0, w1])); tim = np.ravel([[w.start, w.end] for w in ww])
+        f = lambda p: np.interp(p, pos, tim)
+    else:
+        f = lambda p: p * dur
+    return [(t0 + float(f(a)), t0 + float(f(b))) for a, b in zip(s_start, s_end)]
 
 
 def envelope(wav_path, n_frames):
@@ -144,14 +173,31 @@ def build(script, a, whisper):
 
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
-        audios = synth_lines([s[1] for s in seq], a, td, ROOT / "cache" / sid)
-        chunks, lines, words, t, sr = [], [], [], 0.0, audios[0][1]
-        for i, ((kind, text, pose, prop, ui), (audio, _)) in enumerate(zip(seq, audios)):
+        groups = group_lines(seq)
+        items = [{"text": " ".join(seq[i][1] for i in g),
+                  "exaggeration": a.hook_exaggeration if g == [0] else a.exaggeration,
+                  "cfg": a.hook_cfg if g == [0] else a.cfg} for g in groups]
+        audios = synth_lines(items, a, td, ROOT / "cache" / sid)
+        chunks, lines, words, t, sr = [], [None] * len(seq), [], 0.0, audios[0][1]
+        for g, (audio, _) in zip(groups, audios):
             audio = trim(audio, sr)
             dur = len(audio) / sr
-            ws = whisper_words(whisper, audio, sr, text, t, i) if whisper else None
-            words += ws or estimate_words(text, t, dur, i)
-            lines.append({"text": text, "start": t, "end": t + dur, "kind": kind, "pose": pose, "prop": prop, "ui": ui})
+            sw = [(w, i) for i in g for w in seq[i][1].split()]
+            ww = []
+            if whisper:
+                n = int(len(audio) * 16000 / sr)
+                a16 = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
+                segs, _ = whisper.transcribe(a16, word_timestamps=True, initial_prompt=" ".join(w for w, _ in sw))
+                ww = [w for s in segs for w in s.words]
+            times = align([w for w, _ in sw], ww, t, dur)
+            for (w, i), (s, e) in zip(sw, times):
+                words.append({"text": w, "start": s, "end": e, "line": i})
+            for i in g:
+                kind, text, pose, prop, ui = seq[i]
+                ts = [x for x, (_, li) in zip(times, sw) if li == i]
+                nxt = t + dur if i == g[-1] else None
+                lines[i] = {"text": text, "start": ts[0][0] if i != g[0] else t, "end": nxt or ts[-1][1],
+                            "kind": kind, "pose": pose, "prop": prop, "ui": ui}
             chunks += [audio, np.zeros(int(GAP * sr), dtype=audio.dtype)]
             t += dur + GAP
         sf.write(td / "raw.wav", np.concatenate(chunks), sr)
@@ -197,8 +243,10 @@ def main():
     ap.add_argument("--only", help="render a single script id")
     ap.add_argument("--tts", choices=["chatterbox", "kokoro"], default="chatterbox" if CB_PY.exists() else "kokoro")
     ap.add_argument("--voice-ref", help="chatterbox: wav of the voice to clone (10s+, clean, yours/licensed)")
-    ap.add_argument("--exaggeration", type=float, default=0.55, help="chatterbox: 0.3 calm .. 0.9 dramatic")
-    ap.add_argument("--cfg", type=float, default=0.45, help="chatterbox: lower = faster, more natural pacing")
+    ap.add_argument("--exaggeration", type=float, default=0.6, help="chatterbox body: 0.3 calm .. 0.9 dramatic")
+    ap.add_argument("--cfg", type=float, default=0.4, help="chatterbox body: lower = faster, livelier pacing")
+    ap.add_argument("--hook-exaggeration", type=float, default=0.8, help="chatterbox hook: extra energy")
+    ap.add_argument("--hook-cfg", type=float, default=0.3, help="chatterbox hook")
     ap.add_argument("--voice", default="af_heart", help="kokoro voice")
     ap.add_argument("--speed", type=float, default=1.0, help="kokoro speed")
     ap.add_argument("--no-render", action="store_true")

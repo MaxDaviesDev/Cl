@@ -20,15 +20,15 @@
       },
       "kicker": {
         "type": "string",
-        "description": "2-4 word spoken opener said right before the hook, ending in a colon. Vary it across the batch: e.g. 'AI tip:', 'Free AI trick:', 'Hidden AI shortcut:', 'AI hack nobody uses:'."
+        "description": "2-4 words spoken first that flow straight into the hook as ONE sentence, no colon (e.g. 'This free AI trick', 'Nobody talks about how', 'If you still', 'Here's how'). Vary it across the batch."
       },
       "hook": {
         "type": "string",
-        "description": "First spoken line, <=12 words. Must name a specific real tool OR a concrete number/result. Curiosity gap: promise the payoff, don't give it yet. Never start with 'Did you know', 'This AI tool', or 'Stop'. Spoken right after the kicker, so it must read naturally after it."
+        "description": "Continues the kicker as one spoken sentence, 8-14 words total with the kicker. Talk to the viewer ('you'), name a specific real tool or concrete result, and open a curiosity gap (promise the payoff, don't give it yet). Must sound like a person talking, not a headline. Never 'Did you know'."
       },
       "lines": {
         "type": "array",
-        "description": "10-14 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) must be 185-205 so the voiceover runs 60-70s. Tell it as a mini story about Sam, an everyday person: 1-2 lines on Sam's frustrating problem, Sam discovers the tip, then concrete copyable steps (exact prompt text, menu names) addressed to the viewer ('you'), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
+        "description": "10-14 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) must be 185-205 so the voiceover runs 60-70s. Write for the EAR: contractions, mostly 6-14 words per line with varied rhythm, an occasional short punchy line ('That's it.') or rhetorical question, no parentheses, no symbols like > or / (say 'then', 'slash'), numbers written as people say them. Story: quickly show Sam (an everyday person) with the viewer's exact problem, Sam finds the tip, then talk to the viewer ('you') through concrete copyable steps (exact prompt text, menu names), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
         "items": {
           "type": "object",
           "required": [
@@ -38,7 +38,7 @@
           "properties": {
             "text": {
               "type": "string",
-              "description": "one spoken sentence"
+              "description": "one spoken sentence, written exactly as it should be said aloud"
             },
             "pose": {
               "enum": [
