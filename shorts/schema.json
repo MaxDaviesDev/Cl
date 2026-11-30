@@ -28,7 +28,7 @@
       },
       "lines": {
         "type": "array",
-        "description": "10-14 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) must be 185-205 so the voiceover runs 60-70s. Write for the EAR: contractions, mostly 6-14 words per line with varied rhythm, an occasional short punchy line ('That's it.') or rhetorical question, no parentheses, no symbols like > or / (say 'then', 'slash'), numbers written as people say them. Story: quickly show Sam (an everyday person) with the viewer's exact problem, Sam finds the tip, then talk to the viewer ('you') through concrete copyable steps (exact prompt text, menu names), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
+        "description": "14-18 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) MUST be 230-250 (count them) so the voiceover runs 62-68s. Write for the EAR: contractions, mostly 6-14 words per line with varied rhythm, an occasional short punchy line ('That's it.') or rhetorical question, no parentheses, no symbols like > or / (say 'then', 'slash'), numbers written as people say them. Story: quickly show Sam (an everyday person) with the viewer's exact problem, Sam finds the tip, then talk to the viewer ('you') through concrete copyable steps (exact prompt text, menu names), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
         "items": {
           "type": "object",
           "required": [
