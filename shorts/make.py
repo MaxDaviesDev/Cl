@@ -242,7 +242,7 @@ def main():
     ap.add_argument("--batch", default=str(ROOT / "batch.json"))
     ap.add_argument("--only", help="render a single script id")
     ap.add_argument("--tts", choices=["chatterbox", "kokoro"], default="chatterbox" if CB_PY.exists() else "kokoro")
-    ap.add_argument("--voice-ref", default=str(ROOT / "voices/refs/af_heart.wav"), help="chatterbox: wav of the voice to clone (10s+, clean, yours/licensed)")
+    ap.add_argument("--voice-ref", default=str(ROOT / "voices/refs/am_michael.wav"), help="chatterbox: wav of the voice to clone (10s+, clean, yours/licensed)")
     ap.add_argument("--exaggeration", type=float, default=0.5, help="chatterbox body: 0.3 calm .. 0.9 dramatic")
     ap.add_argument("--cfg", type=float, default=0.55, help="chatterbox body: lower = faster, livelier pacing")
     ap.add_argument("--hook-exaggeration", type=float, default=0.7, help="chatterbox hook: extra energy")
