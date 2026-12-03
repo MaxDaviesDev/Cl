@@ -102,7 +102,7 @@ def synth_lines(items, a, workdir, cache):
     """items: [{text, exaggeration, cfg}]. Return [(audio, sr)], reusing cached audio for unchanged items."""
     import hashlib
     cache.mkdir(parents=True, exist_ok=True)
-    key = lambda it: hashlib.sha1(json.dumps([it, a.tts, a.voice_ref, a.voice, a.speed], sort_keys=True).encode()).hexdigest()[:16]
+    key = lambda it: hashlib.sha1(json.dumps([it, a.tts, a.voice_ref, a.voice, a.speed, a.edge_voice, a.edge_rate], sort_keys=True).encode()).hexdigest()[:16]
     paths = [cache / f"{key(it)}.wav" for it in items]
     todo = [i for i, p in enumerate(paths) if not p.exists()]
     if todo:
@@ -113,6 +113,20 @@ def synth_lines(items, a, workdir, cache):
 
 
 def _synth(items, a, workdir):
+    if a.tts == "edge":
+        out = []
+        env = dict(os.environ, SSL_CERT_FILE=os.environ.get("SSL_CERT_FILE", "/root/.ccr/ca-bundle.crt"))
+        proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+        for i, it in enumerate(items):
+            mp3, wav = workdir / f"e{i}.mp3", workdir / f"e{i}.wav"
+            cmd = [str(ROOT / ".venv/bin/edge-tts"), "--voice", a.edge_voice, f"--rate={a.edge_rate}",
+                   "--text", it["text"], "--write-media", str(mp3)]
+            if proxy:
+                cmd += ["--proxy", proxy]
+            subprocess.run(cmd, check=True, env=env)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-ar", "24000", "-ac", "1", str(wav)], check=True)
+            out.append(sf.read(wav, dtype="float32"))
+        return out
     if a.tts == "chatterbox":
         cfg = workdir / "lines.json"
         cfg.write_text(json.dumps({"items": items, "ref": a.voice_ref}))
@@ -203,7 +217,7 @@ def build(script, a, whisper):
         sf.write(td / "raw.wav", np.concatenate(chunks), sr)
 
         # Guarantee >= 1:00 by slowing playback slightly (pitch preserved) instead of padding silence.
-        rate = a.tempo
+        rate = a.tempo or (1.0 if a.tts == "edge" else 0.94)  # edge pace is set by --edge-rate
         if t / rate < MIN_SECONDS:
             rate = t / MIN_SECONDS
             if rate < MAX_STRETCH:
@@ -241,7 +255,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--batch", default=str(ROOT / "batch.json"))
     ap.add_argument("--only", help="render a single script id")
-    ap.add_argument("--tts", choices=["chatterbox", "kokoro"], default="chatterbox" if CB_PY.exists() else "kokoro")
+    ap.add_argument("--tts", choices=["edge", "chatterbox", "kokoro"], default="edge")
+    ap.add_argument("--edge-voice", default="en-US-AndrewMultilingualNeural", help="edge: Microsoft voice name")
+    ap.add_argument("--edge-rate", default="-4%", help="edge: speaking rate, e.g. -8%% slower, +5%% faster")
     ap.add_argument("--voice-ref", default=str(ROOT / "voices/refs/am_michael.wav"), help="chatterbox: wav of the voice to clone (10s+, clean, yours/licensed)")
     ap.add_argument("--exaggeration", type=float, default=0.5, help="chatterbox body: 0.3 calm .. 0.9 dramatic")
     ap.add_argument("--cfg", type=float, default=0.55, help="chatterbox body: lower = faster, livelier pacing")
@@ -249,7 +265,7 @@ def main():
     ap.add_argument("--hook-cfg", type=float, default=0.45, help="chatterbox hook")
     ap.add_argument("--voice", default="af_heart", help="kokoro voice")
     ap.add_argument("--speed", type=float, default=1.0, help="kokoro speed")
-    ap.add_argument("--tempo", type=float, default=0.94, help="overall playback speed (pitch kept); <1 = slower")
+    ap.add_argument("--tempo", type=float, default=None, help="overall playback speed (pitch kept); <1 = slower")
     ap.add_argument("--no-render", action="store_true")
     a = ap.parse_args()
 
