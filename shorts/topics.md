@@ -11,7 +11,7 @@ Avoid: unverified "new model" news, niche dev tools, anything needing a paid pla
 
 ## December 2026 (seasonal first)
 - [x] ChatGPT finds the perfect gift for anyone in 60 seconds (gift-finder prompt) — 15
-- [ ] Holiday budget: ChatGPT builds a Christmas spending plan so January doesn't hurt — 14
+- [x] Holiday budget: ChatGPT builds a Christmas spending plan so January doesn't hurt — 14
 - [ ] New Year's resolutions that stick: AI turns a goal into a 30-day plan — 14 (post Dec 26-Jan 2)
 - [ ] Plan a whole holiday dinner + shopping list + cooking timeline with one prompt — 13
 - [ ] Holiday travel: AI builds a day-by-day itinerary on a budget — 13
