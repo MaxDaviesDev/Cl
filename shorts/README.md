@@ -9,7 +9,7 @@ mkdir -p models && cd models && for f in kokoro-v1.0.onnx voices-v1.0.bin; do cu
 (cd video && npm install)
 
 # each batch
-./gen.sh "AI tools and tricks that save people hours, one tip per video" 10   # ~1 cheap Claude call
+./gen.sh 1        # next topic from topics.md (ranked for views), ~1 cheap Claude call
 .venv/bin/python make.py                     # 0 tokens -> out/<id>.mp4 (Chatterbox voice + Sam animation)
 .venv/bin/python make.py --tts kokoro        # fast fallback voice
 .venv/bin/python make.py --voice-ref me.wav  # clone your own voice (10s+ clean sample)

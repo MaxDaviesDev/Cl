@@ -1,0 +1,5 @@
+NotebookLM turns a long report into a podcast (Audio Overview)
+Messy meeting notes to action items table (ChatGPT/Claude/Gemini)
+Turn receipts into an expense spreadsheet with ChatGPT
+Make Claude write emails in your voice (Claude Projects)
+ChatGPT Gift Finder Prompt: Perfect Gift in 60s
