@@ -74,7 +74,7 @@ const HookCard: React.FC<{ text: string; since: number }> = ({ text, since }) =>
   const shake = since < 14 ? Math.sin(since * 2.2) * (14 - since) * 0.6 : 0;
   return (
     <div style={{ position: "absolute", top: 320, width: "100%", textAlign: "center", padding: "0 60px",
-      transform: `scale(${1.12 - pop * 0.12}) rotate(${shake * 0.15 - 1.5}deg) translateX(${shake}px)` }}>
+      transform: `scale(${1.05 - pop * 0.05}) rotate(${shake * 0.15 - 1.5}deg) translateX(${shake}px)` }}>
       <div style={{ display: "inline-block", background: "#ffe066", color: C.bg1, fontFamily: FONT, fontWeight: 900, fontSize: 104,
         lineHeight: 1.1, padding: "28px 44px", borderRadius: 28, boxShadow: "0 20px 60px rgba(255,224,102,.35)", border: "6px solid #1b1530",
         textTransform: "uppercase" }}>{text}</div>

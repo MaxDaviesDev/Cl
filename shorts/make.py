@@ -8,7 +8,7 @@ Uses 0 Claude tokens.
   --tts kokoro      fast fallback (--voice af_heart, --speed 1.0)
 Word timings come from faster-whisper when available, else are estimated per line.
 """
-import argparse, json, os, re, subprocess, sys, tempfile
+import argparse, json, os, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import numpy as np
@@ -123,7 +123,13 @@ def _synth(items, a, workdir):
                    "--text", it["text"], "--write-media", str(mp3)]
             if proxy:
                 cmd += ["--proxy", proxy]
-            subprocess.run(cmd, check=True, env=env)
+            for attempt, wait in enumerate([0, 5, 20, 60, 120]):  # the free service drops connections now and then
+                time.sleep(wait)
+                if subprocess.run(cmd, env=env, capture_output=True).returncode == 0 and mp3.stat().st_size > 0:
+                    break
+                print(f"  voice service hiccup on chunk {i + 1}, retrying ({attempt + 1}/5)")
+            else:
+                sys.exit("Microsoft voice service unavailable; try later or use --tts chatterbox / --tts kokoro")
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp3), "-ar", "24000", "-ac", "1", str(wav)], check=True)
             out.append(sf.read(wav, dtype="float32"))
         return out
