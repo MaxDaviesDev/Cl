@@ -37,7 +37,7 @@ N=$(jq length batch.json)
 BAD=$(jq '[.[] | select((.loop_line|ascii_downcase) == (.hook|ascii_downcase))] | length' batch.json)
 echo "Wrote $N scripts to shorts/batch.json ($BAD with loop_line == hook)"
 jq -r '.[] | "\(.id) \([.kicker,.hook,(.lines[]|if type=="object" then .text else . end),.loop_line] | join(" ") | split(" ") | length)"' batch.json \
-  | awk '$2<158 {print "WARNING: "$1" has only "$2" words (needs 158+ for 60s)"}' >&2
+  | awk '$2<163 {print "WARNING: "$1" has only "$2" words (needs 163+ for 60s)"}' >&2
 [ "$N" -eq "$COUNT" ] || echo "WARNING: asked for $COUNT, got $N" >&2
 
 # Record what was made, and tick the topics used.

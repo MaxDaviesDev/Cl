@@ -20,15 +20,15 @@
       },
       "kicker": {
         "type": "string",
-        "description": "2-4 words spoken first that flow straight into the hook as ONE sentence, no colon (e.g. 'This free AI trick', 'Nobody talks about how', 'If you still', 'Here's how'). Vary it across the batch."
+        "description": "Usually an empty string. Only use 1-2 words if they add punch (e.g. 'Stop.'). Never 'Here's how', 'This one prompt', 'This free trick', 'Did you know'."
       },
       "hook": {
         "type": "string",
-        "description": "Continues the kicker as one spoken sentence, 8-14 words total with the kicker. Talk to the viewer ('you'), name a specific real tool or concrete result, and open a curiosity gap (promise the payoff, don't give it yet). Must sound like a person talking, not a headline. Never 'Did you know'."
+        "description": "First spoken sentence, max 12 words, the PAYOFF in the first 2 seconds: a concrete result with a number, a bold 'stop doing X' claim, or a 'you're doing X wrong'. Talk to 'you'. Examples of the style: 'Fifty receipts became a spreadsheet in ten minutes. Zero typing.' / 'Stop scrolling gift guides. Do this instead.' Never start with 'This', 'Here's', 'Did you know', or the tool name."
       },
       "lines": {
         "type": "array",
-        "description": "10-13 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) MUST be 160-175 (count them) so the voiceover runs 62-68s at a relaxed pace. Write for the EAR: contractions, mostly 6-14 words per line with varied rhythm, an occasional short punchy line ('That's it.') or rhetorical question, no parentheses, no symbols like > or / (say 'then', 'slash'), numbers written as people say them. Story: quickly show Sam (an everyday person) with the viewer's exact problem, Sam finds the tip, then talk to the viewer ('you') through concrete copyable steps (exact prompt text, menu names), a pro tip or common mistake, and Sam's happy result. No filler, no 'In this video'. Only describe features you are confident exist today.",
+        "description": "9-12 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) MUST be 165-180 (count them) so the voiceover runs 61-66s. Structure: ONE line max of Sam's problem (no backstory), then straight into the steps for 'you'. Around the middle add an open loop that keeps people watching (e.g. 'the last step is the one everyone skips'). Every line must teach or show something; cut anything that doesn't. Write for the EAR: contractions, punchy varied rhythm, no parentheses or symbols, numbers as people say them. End with Sam's result in one line. Only describe features you are confident exist today.",
         "items": {
           "type": "object",
           "required": [
@@ -100,7 +100,7 @@
       },
       "on_screen_text": {
         "type": "string",
-        "description": "<=6 word overlay shown during the hook"
+        "description": "<=5 words, huge text shown from frame 1: the result or a number (e.g. '50 RECEIPTS \u2192 10 MIN'). Must make a scroller stop."
       },
       "title": {
         "type": "string",

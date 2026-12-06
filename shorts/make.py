@@ -257,7 +257,7 @@ def main():
     ap.add_argument("--only", help="render a single script id")
     ap.add_argument("--tts", choices=["edge", "chatterbox", "kokoro"], default="edge")
     ap.add_argument("--edge-voice", default="en-US-AndrewMultilingualNeural", help="edge: Microsoft voice name")
-    ap.add_argument("--edge-rate", default="-4%", help="edge: speaking rate, e.g. -8%% slower, +5%% faster")
+    ap.add_argument("--edge-rate", default="+0%", help="edge: speaking rate, e.g. -8%% slower, +5%% faster")
     ap.add_argument("--voice-ref", default=str(ROOT / "voices/refs/am_michael.wav"), help="chatterbox: wav of the voice to clone (10s+, clean, yours/licensed)")
     ap.add_argument("--exaggeration", type=float, default=0.5, help="chatterbox body: 0.3 calm .. 0.9 dramatic")
     ap.add_argument("--cfg", type=float, default=0.55, help="chatterbox body: lower = faster, livelier pacing")

@@ -9,3 +9,4 @@ render.log
 .venv-cb/
 cache/
 voices/samples/
+!video/public/sfx/

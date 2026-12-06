@@ -23,7 +23,7 @@ Avoid: unverified "new model" news, niche dev tools, anything needing a paid pla
 - [ ] Practice a job interview out loud with ChatGPT voice mode — 13
 - [ ] Turn any lecture or textbook chapter into a practice quiz — 13
 - [ ] Meal plan + grocery list for the week from what's in your fridge (photo) — 13
-- [ ] Cancel forgotten subscriptions: AI reads your bank statement and finds them — 13
+- [x] Cancel forgotten subscriptions: AI reads your bank statement and finds them — 13
 - [ ] Negotiate a bill or refund: AI writes the script/email — 12
 - [ ] Explain any confusing letter, contract or bill in plain English (photo) — 12
 - [ ] Learn any skill faster: the 'teach me like a coach' prompt — 11
