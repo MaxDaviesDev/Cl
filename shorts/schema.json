@@ -28,7 +28,7 @@
       },
       "lines": {
         "type": "array",
-        "description": "9-12 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) MUST be 165-180 (count them) so the voiceover runs 61-66s. Structure: ONE line max of Sam's problem (no backstory), then straight into the steps for 'you'. Around the middle add an open loop that keeps people watching (e.g. 'the last step is the one everyone skips'). Every line must teach or show something; cut anything that doesn't. Write for the EAR: contractions, punchy varied rhythm, no parentheses or symbols, numbers as people say them. End with Sam's result in one line. Only describe features you are confident exist today.",
+        "description": "11-14 spoken lines. TOTAL spoken words (kicker+hook+all line texts+loop_line) MUST be 200-215 (count them) so the voiceover runs 61-66s. Structure: ONE line max of Sam's problem (no backstory), then straight into the steps for 'you'. Around the middle add an open loop that keeps people watching (e.g. 'the last step is the one everyone skips'). Every line must teach or show something; cut anything that doesn't. Write for the EAR: contractions, punchy varied rhythm, no parentheses or symbols, numbers as people say them. End with Sam's result in one line. Only describe features you are confident exist today.",
         "items": {
           "type": "object",
           "required": [
