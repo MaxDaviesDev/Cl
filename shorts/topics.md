@@ -13,7 +13,7 @@ Avoid: unverified "new model" news, niche dev tools, anything needing a paid pla
 - [x] ChatGPT finds the perfect gift for anyone in 60 seconds (gift-finder prompt) — 15
 - [x] Holiday budget: ChatGPT builds a Christmas spending plan so January doesn't hurt — 14
 - [ ] New Year's resolutions that stick: AI turns a goal into a 30-day plan — 14 (post Dec 26-Jan 2)
-- [ ] Plan a whole holiday dinner + shopping list + cooking timeline with one prompt — 13
+- [x] Plan a whole holiday dinner + shopping list + cooking timeline with one prompt — 13
 - [ ] Holiday travel: AI builds a day-by-day itinerary on a budget — 13
 - [ ] Write a heartfelt holiday card / thank-you note that doesn't sound like AI — 12
 
